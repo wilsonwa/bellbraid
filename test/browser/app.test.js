@@ -281,22 +281,30 @@ test('reduced motion jumps straight to the answer', async () => {
   await context.close();
 });
 
-test('offline render of the busiest passage does not clip', async () => {
+test('offline render of every method at top speed and full volume does not clip', async () => {
   const { page, context } = await app.open();
   const result = await page.evaluate(async () => {
     const { Bells } = await import('/src/audio.js');
-    const interval = 0.30 / 1.8;
-    const offline = new OfflineAudioContext(1, 44100 * 10, 44100);
-    const bells = new Bells(offline, 1);
-    for (let i = 0; i < 48; i++) bells.strike((i % 6) + 1, 6, 0.05 + i * interval);
-    const data = (await offline.startRendering()).getChannelData(0);
+    const { METHODS, makeCourse } = await import('/src/engine/index.js');
+    const { strikeList } = await import('/src/timing.js');
     let peak = 0;
-    let sum = 0;
-    for (const v of data) { peak = Math.max(peak, Math.abs(v)); sum += v * v; }
-    return { peak, rms: Math.sqrt(sum / data.length) };
+    let quietest = 1;
+    for (const method of METHODS) {
+      const strikes = strikeList(makeCourse(method.lead, method.stage).rows);
+      const interval = 0.30 / 1.8;
+      const seconds = strikes.at(-1).beat * interval + 5;
+      const offline = new OfflineAudioContext(1, Math.ceil(44100 * seconds), 44100);
+      const bells = new Bells(offline, 1);
+      for (const s of strikes) bells.strike(s.bell, method.stage, s.beat * interval);
+      const data = (await offline.startRendering()).getChannelData(0);
+      let sum = 0;
+      for (const v of data) { peak = Math.max(peak, Math.abs(v)); sum += v * v; }
+      quietest = Math.min(quietest, Math.sqrt(sum / data.length));
+    }
+    return { peak, quietest };
   });
-  console.log(`# offline render, full volume: peak ${result.peak.toFixed(3)}, rms ${result.rms.toFixed(3)}`);
+  console.log(`# offline render: peak ${result.peak.toFixed(3)}, lowest rms ${result.quietest.toFixed(3)}`);
   assert.ok(result.peak < 0.98, `peak ${result.peak}`);
-  assert.ok(result.rms > 0.05, `rms ${result.rms}`);
+  assert.ok(result.quietest > 0.05, `rms ${result.quietest}`);
   await context.close();
 });

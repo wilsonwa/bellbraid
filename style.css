@@ -71,6 +71,8 @@ h1 { margin: 0; font: 600 2rem/1.1 Georgia, "Times New Roman", serif; letter-spa
 .rowlabel text { fill: var(--dim); text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
 .rowlabel text.hot { fill: var(--c); font-weight: 800; }
 .unrung { fill: var(--night); opacity: 0.68; }
+/* Paused is for looking: show every crossing at full strength. */
+.paused .unrung { opacity: 0; }
 .playline { stroke: var(--lamp); stroke-width: 1.5; stroke-dasharray: 2 5; }
 
 /* controls */
@@ -78,7 +80,8 @@ h1 { margin: 0; font: 600 2rem/1.1 Georgia, "Times New Roman", serif; letter-spa
 .actions button { flex: 1 1 auto; padding-inline: 10px; }
 button, select { font: inherit; color: var(--snow); background: var(--night-2); border: 1px solid #6873a3; border-radius: 8px; }
 button { min-height: 44px; padding: 8px 14px; cursor: pointer; }
-button:hover { border-color: var(--lamp); }
+button:not(:disabled):hover { border-color: var(--lamp); }
+button:disabled { cursor: default; opacity: 0.45; border-style: dashed; }
 button.primary { background: var(--lamp); border-color: var(--lamp); color: #1a1405; font-weight: 700; min-width: 6.5em; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 fieldset { border: 0; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -100,3 +103,4 @@ summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 details p { color: var(--dim); }
 details b { color: var(--snow); }
 .note { color: var(--lamp); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

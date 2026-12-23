@@ -10,6 +10,27 @@ Choices made while building:
 - The verdict sits inside the ribbon frame so it can be read on a phone without scrolling.
 - Short courses are squeezed to fit whole; long ones scroll with the playhead.
 - A hidden tab pauses the ringing.
+- Sound is scheduled about 0.45 s ahead. There is no compressor; the input gain leaves headroom instead.
+
+### Review of v0.1
+
+Fixed:
+
+- Audio that took more than 600 ms to start left bells trailing the picture by seconds. Bells are now scheduled only on the audio clock, and the page changes clock, keeping its place, whenever sound arrives or goes (including an interruption mid-ring).
+- The tests passed with all cancel and stop code removed. New tests watch what actually sounds and require each strike exactly once.
+- A look-ahead of 0.12 s dropped strikes on a busy page.
+- Screen readers could not tell Woven from Layered.
+- A disabled button looked enabled.
+- Dimming while paused hid the Woven/Layered difference.
+- The compressor made loudness swing.
+- A course with no crossings now reads as coming apart; sliders have spoken values; a press during the first audio start is no longer ignored; the seam on straightened ribbons is gone.
+
+Open:
+
+- If audio is very slow to start, the first strikes are silent: the ribbons start and sound joins in.
+- The slow-audio and interruption cases are simulated in Chromium, not seen on a real device.
+- While ringing, the unrung part is still dimmed, so the two rules are easier to compare when paused.
+- The weak points below.
 
 Known weak points:
 

@@ -8,17 +8,13 @@ export class Bells {
     this.buffers = new Map();
     this.voices = new Set();
 
+    // No compressor: its gain would pump as tails pile up. Instead there is enough headroom
+    // for the busiest built-in passage (about 2.15 before this gain, at top speed).
     this.input = context.createGain();
-    this.input.gain.value = 0.45;
-    const limiter = context.createDynamicsCompressor(); // overlapping tails add up
-    limiter.threshold.value = -10;
-    limiter.knee.value = 6;
-    limiter.ratio.value = 20;
-    limiter.attack.value = 0.002;
-    limiter.release.value = 0.25;
+    this.input.gain.value = 0.4;
     this.volume = context.createGain();
     this.volume.gain.value = volume;
-    this.input.connect(limiter).connect(this.volume).connect(context.destination);
+    this.input.connect(this.volume).connect(context.destination);
   }
 
   buffer(bell, stage) {
@@ -52,11 +48,10 @@ export class Bells {
     source.start(when);
   }
 
-  /** Cancel strikes that are scheduled but have not sounded; ringing bells carry on. */
-  cancelPending() {
-    const now = this.context.currentTime;
+  /** Cancel strikes due after `after` (audio time); bells already ringing carry on. */
+  cancelPending(after = this.context.currentTime) {
     for (const voice of this.voices) {
-      if (voice.when > now) this.stopVoice(voice);
+      if (voice.when > after) this.stopVoice(voice);
     }
   }
 

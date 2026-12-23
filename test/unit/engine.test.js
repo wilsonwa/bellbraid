@@ -53,6 +53,12 @@ test('an identity Burau matrix is reported as undetermined, never as undone', ()
   assert.equal(verdict(course, 'woven'), 'tangled');
 });
 
+test('ribbons that never cross come apart whatever the rule', () => {
+  const course = makeCourse('123', 3);
+  assert.equal(course.crossings.length, 0);
+  assert.equal(verdict(course, 'woven'), 'comes-apart');
+});
+
 test('a course that has not returned to rounds gets no linking numbers or verdict', () => {
   const course = makeCourse('3.1', 3);
   const part = { ...course, rows: course.rows.slice(0, 3), crossings: course.crossings.slice(0, 2) };

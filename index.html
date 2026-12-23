@@ -50,13 +50,14 @@
         <select id="highlight"></select>
 
         <label for="speed">Speed <output id="speed-value" for="speed">1×</output></label>
-        <input id="speed" type="range" min="0.5" max="1.8" step="0.1" value="1">
+        <input id="speed" type="range" min="0.5" max="1.8" step="0.1" value="1" aria-valuetext="1 times normal speed">
 
         <label for="volume">Volume <output id="volume-value" for="volume">70%</output></label>
-        <input id="volume" type="range" min="0" max="100" step="5" value="70">
+        <input id="volume" type="range" min="0" max="100" step="5" value="70" aria-valuetext="70 per cent">
       </div>
 
-      <p id="audio-note" class="note" hidden>Sound is not available here, so the ribbons run silently.</p>
+      <p id="audio-note" class="note" hidden>Sound is off or unavailable, so the ribbons run silently. Pause and resume to try again.</p>
+      <p id="announce" class="visually-hidden" role="status" aria-live="polite"></p>
 
       <details>
         <summary>How does it work?</summary>

@@ -23,6 +23,9 @@ for (const [size, options] of Object.entries(sizes)) {
   await page.click('#ring');
   await page.waitForTimeout(1900);
   await shot('mid-ring');
+  await page.click('#ring');
+  await page.waitForTimeout(150);
+  await shot('paused');
   await page.click('#pull');
   await pulled();
   await page.waitForTimeout(100);

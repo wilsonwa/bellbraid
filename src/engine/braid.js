@@ -73,13 +73,14 @@ export function burauIsIdentity(course, rule) {
 }
 
 /**
- * 'comes-apart'  layered rule and the course returns to rounds.
+ * 'comes-apart'  the course returns to rounds, and the rule is layered or nothing ever crosses.
  * 'tangled'      returns to rounds and the Burau matrix is not the identity (ends held fixed).
  * 'undetermined' anything else. An identity Burau matrix never proves a braid comes undone.
  */
 export function verdict(course, rule) {
   ruleFunction(rule);
   if (!isRounds(course.rows[course.rows.length - 1])) return 'undetermined';
+  if (course.crossings.length === 0) return 'comes-apart'; // nothing to untangle
   if (rule === 'layered') return 'comes-apart';
   return burauIsIdentity(course, rule) ? 'undetermined' : 'tangled';
 }

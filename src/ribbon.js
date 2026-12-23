@@ -80,8 +80,6 @@ export function drawRibbons(course, signed, g, { pull = 0, apart = false, highli
   let out = '';
   const ends = (row, from, to) =>
     row.map((bell, i) => strand(`M${x(i + 1, bell)},${y(from)}L${x(i + 1, bell)},${y(to)}`, bell, width, muted(bell))).join('');
-  out += ends(first, rowY(g, 0) - stub, rowY(g, 0) + 0.7);
-  out += ends(last, rowY(g, rows.length - 1) - 0.7, rowY(g, rows.length - 1) + stub);
 
   const segment = (change, bell) => {
     const from = rows[change].indexOf(bell) + 1;
@@ -92,14 +90,18 @@ export function drawRibbons(course, signed, g, { pull = 0, apart = false, highli
   if (apart && pull > 0) {
     // Layered ribbons each lie at one height, so draw whole ribbons, bell 1 last (on top).
     for (let bell = g.n; bell >= 1; bell--) {
+      // One path from end to end, so there is no seam where the end pieces would join.
       let d = '';
       for (let change = 0; change < rows.length - 1; change++) {
         const p = segment(change, bell);
-        d += change ? `C${p[1]} ${p[2]} ${p[3]}` : curve(p);
+        d += `${change ? '' : `M${p[0][0]},${yTop}L${p[0]}`}C${p[1]} ${p[2]} ${p[3]}`;
       }
+      d += `L${x(last.indexOf(bell) + 1, bell)},${yEnd}`;
       out += casing(d, width + 7) + strand(d, bell, width, muted(bell));
     }
   } else {
+    out += ends(first, rowY(g, 0) - stub, rowY(g, 0) + 0.7);
+    out += ends(last, rowY(g, rows.length - 1) - 0.7, rowY(g, rows.length - 1) + stub);
     const byChange = Array.from({ length: rows.length - 1 }, () => []);
     for (const c of signed) byChange[c.change].push(c);
     byChange.forEach((crossings, change) => {

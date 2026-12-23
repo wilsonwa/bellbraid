@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 const svg = $('ribbon');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-const LOOKAHEAD = 0.12; // seconds of audio scheduled ahead
+const LOOKAHEAD = 0.45; // seconds of audio scheduled ahead: rides out a busy or slow device
 const TICK_MS = 25;
 const LEAD_IN = -0.5; // beats before the first strike
 const PULL_MS = 1400;
@@ -36,11 +36,32 @@ let camera = 0;
 let ticker = 0;
 let frame = 0;
 let pullStart = 0;
-let starting = false;
+let starting = 0; // token of a start that is waiting for audio, or 0
+let attempts = 0;
+let onAudioClock = false;
 
-const transport = new Transport(() => performance.now() / 1000, BELL_INTERVAL);
+const pageTime = () => performance.now() / 1000;
+const transport = new Transport(pageTime, BELL_INTERVAL);
 
 /* ---------- sound and time ---------- */
+
+/**
+ * Keep the transport on whichever clock is actually moving: the audio clock while sound
+ * is running, otherwise the page clock. The place in the course is carried across.
+ */
+function syncClock() {
+  const usable = !!bells && context.state === 'running';
+  if (usable !== onAudioClock) {
+    const beat = transport.beat();
+    bells.cancelPending();
+    onAudioClock = usable;
+    transport.now = usable ? () => context.currentTime : pageTime;
+    transport.seek(beat);
+    if (usable) bells.prepare(state.course.stage);
+    if (state.phase === 'playing') resync();
+  }
+  $('audio-note').hidden = usable;
+}
 
 async function openAudio() {
   if (!context) {
@@ -48,25 +69,26 @@ async function openAudio() {
       const Context = window.AudioContext ?? window.webkitAudioContext;
       context = new Context();
       bells = new Bells(context, $('volume').value / 100);
+      context.addEventListener('statechange', syncClock);
     } catch {
       context = null;
       bells = null;
     }
   }
   if (context && context.state !== 'running') {
-    // resume() can stay pending for ever when there is no output device.
-    await Promise.race([context.resume().catch(() => {}), new Promise((r) => setTimeout(r, 600))]);
+    // resume() may be slow, or stay pending for ever with no output device. Do not wait
+    // long; if sound arrives later, syncClock() picks it up.
+    const resumed = context.resume().then(syncClock, () => {});
+    await Promise.race([resumed, new Promise((r) => setTimeout(r, 600))]);
   }
-  const usable = !!context && context.state === 'running';
-  $('audio-note').hidden = usable;
-  if (!transport.playing) {
-    transport.now = usable ? () => context.currentTime : () => performance.now() / 1000;
-    transport.seek(transport.anchorBeat);
-  }
-  return usable;
+  syncClock();
 }
 
-const audible = () => bells && context.state === 'running';
+/** Sound may be scheduled only while the transport is counting in audio time. */
+const audible = () => onAudioClock && context.state === 'running';
+
+/** Drop strikes that are scheduled but belong after the transport's present place. */
+const cancelPending = () => bells?.cancelPending(onAudioClock ? transport.anchorTime : undefined);
 
 function schedule() {
   const now = transport.now();
@@ -88,19 +110,20 @@ function schedule() {
 
 /** Point the scheduler at the first strike that has not started yet. */
 function resync() {
-  const beat = transport.beat();
+  const beat = transport.anchorBeat;
   const found = state.strikes.findIndex((s) => s.beat > beat);
   state.next = found < 0 ? state.strikes.length : found;
 }
 
 async function start() {
   if (starting) return;
-  starting = true;
-  const method = state.method;
+  const token = ++attempts;
+  starting = token;
   if (state.pulled) putBack(true);
+  update();
   await openAudio();
-  starting = false;
-  if (state.method !== method || state.pulled) return; // changed while waiting
+  if (starting !== token) return; // paused, pulled or changed while waiting
+  starting = 0;
   if (audible()) bells.prepare(state.course.stage);
   if (state.phase !== 'paused') transport.seek(LEAD_IN);
   transport.play();
@@ -115,15 +138,23 @@ async function start() {
 function halt(phase) {
   clearInterval(ticker);
   transport.pause();
-  bells?.cancelPending();
+  cancelPending();
   state.phase = phase;
   update();
 }
 
-const pause = () => state.phase === 'playing' && halt('paused');
+function pause() {
+  if (starting) {
+    starting = 0;
+    update();
+  } else if (state.phase === 'playing') {
+    halt('paused');
+  }
+}
 const finish = () => halt('ended');
 
 function reset() {
+  starting = 0;
   clearInterval(ticker);
   transport.pause();
   transport.seek(LEAD_IN);
@@ -247,9 +278,10 @@ function draw(time) {
 }
 
 function update() {
-  $('ring').textContent = { idle: 'Ring', playing: 'Pause', paused: 'Resume', ended: 'Ring again' }[state.phase];
+  $('ring').textContent = starting ? 'Pause' : { idle: 'Ring', playing: 'Pause', paused: 'Resume', ended: 'Ring again' }[state.phase];
+  svg.classList.toggle('paused', state.phase === 'paused');
   $('pull').textContent = state.pulled ? 'Put it back' : 'Pull it apart';
-  $('restart').disabled = state.phase === 'idle' && !state.pulled;
+  $('restart').disabled = state.phase === 'idle' && !state.pulled && !starting;
   requestDraw(true);
 }
 
@@ -258,8 +290,23 @@ function update() {
 function setRule(rule) {
   state.rule = rule;
   state.signed = signCrossings(state.course, rule);
-  if (state.pulled) pullApart(); // show the new answer from the start
-  else update();
+  describe();
+  if (state.pulled) {
+    $('announce').textContent = '';
+    pullApart(); // show the new answer from the start
+  } else {
+    const answer = { 'comes-apart': 'they come apart', tangled: 'they are tangled', undetermined: 'it cannot tell' };
+    $('announce').textContent = `${RULE_WORDS[rule]}. Pulled apart, ${answer[verdict(state.course, rule)]}.`;
+    update();
+  }
+}
+
+const RULE_WORDS = { woven: 'Woven: over and under in turn', layered: 'Layered: lower number always on top' };
+
+/** The drawing described in words, including which ribbon goes over. */
+function describe() {
+  $('ribbon-title').textContent = `${state.course.stage} ribbons crossing ${state.course.crossings.length} times, ` +
+    `following ${state.method.name}. ${RULE_WORDS[state.rule]}.`;
 }
 
 function setMethod(method) {
@@ -277,15 +324,15 @@ function setMethod(method) {
   $('intro').textContent = method.name === 'Plain Hunt on Three'
     ? 'Three bells, three ribbons: woven, this is the ordinary hair plait.'
     : `${method.name}: ${method.stage} bells, one ribbon each, and ${state.course.rows.length - 1} rows before they are back in order.`;
-  $('ribbon-title').textContent =
-    `${method.stage} ribbons crossing ${state.course.crossings.length} times, following ${method.name}.`;
+  describe();
+  $('announce').textContent = '';
   reset();
   update();
 }
 
 $('method').replaceChildren(...METHODS.map((m, i) => new Option(`${m.name} (${m.stage} bells)`, String(i))));
 $('method').addEventListener('change', (e) => setMethod(METHODS[Number(e.target.value)]));
-$('ring').addEventListener('click', () => (state.phase === 'playing' ? pause() : start()));
+$('ring').addEventListener('click', () => (starting || state.phase === 'playing' ? pause() : start()));
 $('restart').addEventListener('click', () => { reset(); update(); });
 $('pull').addEventListener('click', () => (state.pulled ? putBack() : pullApart()));
 for (const input of document.querySelectorAll('input[name=rule]')) {
@@ -295,12 +342,14 @@ $('highlight').addEventListener('change', (e) => { state.highlight = Number(e.ta
 $('speed').addEventListener('input', (e) => {
   state.speed = Number(e.target.value);
   $('speed-value').textContent = `${state.speed}×`;
-  bells?.cancelPending();
+  e.target.setAttribute('aria-valuetext', `${state.speed} times normal speed`);
   transport.setInterval(BELL_INTERVAL / state.speed);
+  cancelPending();
   if (state.phase === 'playing') resync();
 });
 $('volume').addEventListener('input', (e) => {
   $('volume-value').textContent = `${e.target.value}%`;
+  e.target.setAttribute('aria-valuetext', `${e.target.value} per cent`);
   bells?.volume.gain.setTargetAtTime(e.target.value / 100, context.currentTime, 0.02);
 });
 document.addEventListener('visibilitychange', () => document.hidden && pause());
