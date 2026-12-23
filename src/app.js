@@ -1,9 +1,16 @@
 // State and wiring.
-import { METHODS, makeCourse, signCrossings, linkingNumbers, verdict } from './engine/index.js';
+import { METHODS, signCrossings, verdict } from './engine/index.js';
+import {
+  CALLS, EXTENT_CALLS, MAX_LEADS, build, methodPattern, methodIndex, truthText, verdictText, times,
+  encodeHash, decodeHash,
+} from './pattern.js';
+import { renderCard } from './card.js';
 import { Transport, strikeList, rowBeat } from './timing.js';
 import { BELL_INTERVAL } from './constants.js';
 import { Bells } from './audio.js';
-import { layout, cameraFor, drawRibbons, drawLabels, drawPlayhead, positionX, rowY } from './ribbon.js';
+import {
+  layout, cameraFor, rowsInView, drawRibbons, drawLabels, drawPlayhead, positionX, rowY, WINDOW_ABOVE,
+} from './ribbon.js';
 
 const $ = (id) => document.getElementById(id);
 const svg = $('ribbon');
@@ -15,7 +22,10 @@ const LEAD_IN = -0.5; // beats before the first strike
 const PULL_MS = 1400;
 
 const state = {
-  method: METHODS[0],
+  pattern: methodPattern(0),
+  name: '',
+  notation: '',
+  answer: '', // the verdict for the course under the chosen rule
   course: null,
   signed: null,
   strikes: [],
@@ -186,33 +196,14 @@ function nowSounding() {
 
 /* ---------- pulling ---------- */
 
-const comesApart = () => verdict(state.course, state.rule) === 'comes-apart';
-
-function verdictText() {
-  const result = verdict(state.course, state.rule);
-  const n = state.course.stage;
-  if (result === 'comes-apart') {
-    return `Comes apart. Each ribbon lies at its own height, bell 1 on top and bell ${n} underneath, so they slide straight without passing through each other.`;
-  }
-  if (result === 'tangled') {
-    const unlinked = Object.values(linkingNumbers(state.course, state.rule)).every((v) => v === 0);
-    let text = 'Tangled. With both ends held still, no amount of pulling will straighten these ribbons.';
-    if (state.method.name === 'Plain Hunt on Three') {
-      text += ' Yet join each ribbon’s ends into a loop and you get the Borromean rings: no two loops are linked, but all three hold together.';
-    } else if (unlinked) {
-      text += ' This is despite every pair of ribbons having a linking number (a count of how often two wind round each other) of zero.';
-    }
-    return text;
-  }
-  return 'Cannot tell. The check found no tangle, which does not prove the ribbons come apart.';
-}
+const comesApart = () => state.answer === 'comes-apart';
 
 function pullApart() {
   pause();
   state.pulled = true;
   state.pull = 0;
   pullStart = performance.now();
-  $('verdict').textContent = verdictText();
+  $('verdict').textContent = verdictText(state.course, state.rule, state.answer);
   update();
 }
 
@@ -226,8 +217,10 @@ function putBack(quiet = false) {
 
 function pullAmount(time) {
   if (!state.pulled) return 0;
+  const t = reducedMotion.matches ? 1 : Math.min(1, (time - pullStart) / PULL_MS);
+  // When the answer is unknown, give one tug and let go: claim neither outcome.
+  if (state.answer === 'undetermined') return t < 1 ? 0.5 * Math.sin(Math.PI * t) : 0;
   if (reducedMotion.matches) return 1;
-  const t = Math.min(1, (time - pullStart) / PULL_MS);
   if (comesApart()) return t * t * (3 - 2 * t);
   // Draw tight with one small recoil, then stop.
   return 1 - Math.cos(t * Math.PI * 2.5) * (1 - t) ** 2;
@@ -238,6 +231,7 @@ function pullAmount(time) {
 let dirty = true;
 let drawnPull = -1;
 let drawnCamera = NaN;
+let drawnRange = [0, 0];
 
 function requestDraw(full = false) {
   if (full) dirty = true;
@@ -260,11 +254,17 @@ function draw(time) {
   const shift = geometry.view > height && state.pulled ? (geometry.centre - width / 2) * state.pull : 0;
   svg.setAttribute('viewBox', `${shift} ${camera} ${width} ${geometry.view}`);
   const apart = state.pulled && comesApart();
+  // Long courses are drawn a few screens at a time, and redrawn as the view nears an edge.
+  const long = geometry.changes > WINDOW_ABOVE;
+  // Drawing tight squeezes more rows into the view.
+  const seen = rowsInView(geometry, camera, state.pulled ? 1.6 : 1);
+  if (long && (seen[0] < drawnRange[0] || seen[1] > drawnRange[1])) dirty = true;
   if (dirty || state.pull !== drawnPull || (state.pulled && camera !== drawnCamera)) {
+    drawnRange = long ? rowsInView(geometry, camera, 4) : [0, geometry.changes];
     $('braid').innerHTML = drawRibbons(state.course, state.signed, geometry, {
-      pull: state.pull, apart, highlight: state.highlight, camera,
+      pull: state.pull, apart, highlight: state.highlight, camera, range: drawnRange,
     });
-    $('labels').innerHTML = state.pulled ? '' : drawLabels(state.course, geometry, state.highlight);
+    $('labels').innerHTML = state.pulled ? '' : drawLabels(state.course, geometry, state.highlight, drawnRange);
     drawnPull = state.pull;
     drawnCamera = camera;
     dirty = false;
@@ -287,58 +287,236 @@ function update() {
 
 /* ---------- controls ---------- */
 
+const RULE_WORDS = { woven: 'Woven: over and under in turn', layered: 'Layered: lower number always on top' };
+
 function setRule(rule) {
   state.rule = rule;
   state.signed = signCrossings(state.course, rule);
+  state.answer = verdict(state.course, rule);
   describe();
+  writeHash();
   if (state.pulled) {
     $('announce').textContent = '';
     pullApart(); // show the new answer from the start
   } else {
     const answer = { 'comes-apart': 'they come apart', tangled: 'they are tangled', undetermined: 'it cannot tell' };
-    $('announce').textContent = `${RULE_WORDS[rule]}. Pulled apart, ${answer[verdict(state.course, rule)]}.`;
+    $('announce').textContent = `${RULE_WORDS[rule]}. Pulled apart, ${answer[state.answer]}.`;
     update();
   }
 }
 
-const RULE_WORDS = { woven: 'Woven: over and under in turn', layered: 'Layered: lower number always on top' };
-
 /** The drawing described in words, including which ribbon goes over. */
 function describe() {
   $('ribbon-title').textContent = `${state.course.stage} ribbons crossing ${state.course.crossings.length} times, ` +
-    `following ${state.method.name}. ${RULE_WORDS[state.rule]}.`;
+    `following ${state.name}. ${RULE_WORDS[state.rule]}.`;
 }
 
-function setMethod(method) {
-  state.method = method;
-  state.course = makeCourse(method.lead, method.stage);
-  state.signed = signCrossings(state.course, state.rule);
-  state.strikes = strikeList(state.course.rows);
-  state.highlight = 0;
+/** The address bar always holds a link to what is on screen. */
+function writeHash() {
+  try {
+    history.replaceState(null, '', encodeHash({ pattern: state.pattern, rule: state.rule, bell: state.highlight }));
+  } catch {
+    // Some browsers limit how often this may be done; the next change will catch up.
+  }
+  $('link-field').hidden = true;
+  $('share-note').textContent = '';
+}
+
+const ordinal = (i, stage) => (i === 0 ? ' (highest)' : i === stage - 1 ? ' (lowest)' : '');
+
+/** Show a pattern. It must already be valid: build() throws otherwise. */
+function setPattern(pattern, highlight = 0) {
+  const { name, notation, course } = build(pattern);
+  Object.assign(state, { pattern, name, notation, course });
+  state.signed = signCrossings(course, state.rule);
+  state.answer = verdict(course, state.rule);
+  state.strikes = strikeList(course.rows);
+  state.highlight = highlight <= course.stage ? highlight : 0;
   geometry = null;
   $('highlight').replaceChildren(
     new Option('None', '0'),
-    ...Array.from({ length: method.stage }, (_, i) =>
-      new Option(`Bell ${i + 1}${i === 0 ? ' (highest)' : i === method.stage - 1 ? ' (lowest)' : ''}`, String(i + 1))),
+    ...Array.from({ length: course.stage }, (_, i) => new Option(`Bell ${i + 1}${ordinal(i, course.stage)}`, String(i + 1))),
   );
-  $('intro').textContent = method.name === 'Plain Hunt on Three'
+  $('highlight').value = String(state.highlight);
+  const changes = course.rows.length - 1;
+  $('intro').textContent = pattern.kind === 'method' && name === 'Plain Hunt on Three'
     ? 'Three bells, three ribbons: woven, this is the ordinary hair plait.'
-    : `${method.name}: ${method.stage} bells, one ribbon each, and ${state.course.rows.length - 1} rows before they are back in order.`;
+    : `${name}: ${pattern.kind === 'own' ? '' : `${course.stage} bells, `}one ribbon each, and ${changes} ${changes === 1 ? 'row' : 'rows'} before they are back in order.`;
   describe();
   $('announce').textContent = '';
   reset();
+  showEditor();
   update();
 }
 
-$('method').replaceChildren(...METHODS.map((m, i) => new Option(`${m.name} (${m.stage} bells)`, String(i))));
-$('method').addEventListener('change', (e) => setMethod(METHODS[Number(e.target.value)]));
+/** A change made by the visitor, as opposed to one read from the address. */
+function choose(pattern, highlight) {
+  $('link-note').textContent = '';
+  setPattern(pattern, highlight);
+  writeHash();
+}
+
+/* ---------- own notation and calls ---------- */
+
+function showEditor() {
+  const { kind } = state.pattern;
+  $('method').value = kind === 'method' ? String(methodIndex(state.pattern.method)) : kind;
+  $('own').hidden = kind !== 'own';
+  $('calls').hidden = kind !== 'calls';
+  document.querySelector('main').classList.toggle('editing', kind !== 'method');
+  if (kind === 'own') {
+    // Do not rewrite the field under the visitor's cursor.
+    if ($('notation').value.trim() !== state.pattern.notation.trim()) $('notation').value = state.pattern.notation;
+    $('bells').value = String(state.pattern.bells);
+    showProblem('');
+    $('own-truth').textContent = truthText(state.course);
+  }
+  if (kind === 'calls') showCalls();
+}
+
+function showProblem(message) {
+  $('notation').setAttribute('aria-invalid', String(!!message));
+  $('notation-problem').textContent = message;
+  if (message) $('own-truth').textContent = 'The ribbons still show your last working pattern.';
+}
+
+function typed() {
+  const pattern = { kind: 'own', bells: Number($('bells').value), notation: $('notation').value };
+  const unchanged = state.pattern.kind === 'own' && state.pattern.bells === pattern.bells &&
+    state.pattern.notation.trim() === pattern.notation.trim();
+  if (unchanged) {
+    showEditor();
+    return;
+  }
+  try {
+    choose(pattern, state.highlight);
+  } catch (error) {
+    showProblem(error.message);
+  }
+}
+
+function showCalls() {
+  const { calls } = state.pattern;
+  const list = $('lead-list');
+  // Keep the buttons that exist, so keyboard focus stays where it is.
+  while (list.children.length > calls.length) list.lastElementChild.remove();
+  while (list.children.length < calls.length) {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.lead = String(list.children.length);
+    item.append(button);
+    list.append(item);
+  }
+  [...calls].forEach((call, i) => {
+    const button = list.children[i].firstElementChild;
+    button.textContent = call;
+    button.className = `call-${call}`;
+    button.setAttribute('aria-label', `Lead ${i + 1}: ${CALLS[call].name}. Change the call.`);
+  });
+  $('add-lead').disabled = calls.length >= MAX_LEADS;
+  $('remove-lead').disabled = calls.length <= 1;
+  const { blocks, leads, rows } = state.course;
+  $('calls-summary').textContent =
+    `${calls.length === 1 ? 'This lead is' : `These ${calls.length} leads are`} rung ${times(blocks)} to get back to rounds: ` +
+    `${leads} leads, ${rows.length - 1} changes. ${truthText(state.course)}`;
+}
+
+const setCalls = (calls) => choose({ kind: 'calls', calls }, state.highlight);
+const currentCalls = () => state.pattern.calls;
+
+$('lead-list').addEventListener('click', (e) => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  const i = Number(button.dataset.lead);
+  const calls = [...currentCalls()];
+  calls[i] = { p: 'b', b: 's', s: 'p' }[calls[i]];
+  setCalls(calls.join(''));
+  $('announce').textContent = `Lead ${i + 1}: ${CALLS[calls[i]].name}.`;
+});
+$('add-lead').addEventListener('click', () => setCalls(`${currentCalls()}p`));
+$('remove-lead').addEventListener('click', () => setCalls(currentCalls().slice(0, -1)));
+$('plain-course').addEventListener('click', () => setCalls('p'));
+$('extent').addEventListener('click', () => setCalls(EXTENT_CALLS));
+$('notation').addEventListener('input', typed);
+$('bells').addEventListener('change', typed);
+
+function chooseKind(value) {
+  if (value === 'own') {
+    // Start from what is on screen, so there is something to alter.
+    const from = state.pattern.kind === 'method' ? state.notation : 'x.14.x.14.x.14.x.12';
+    const bells = state.pattern.kind === 'method' ? state.course.stage : 4;
+    choose({ kind: 'own', bells, notation: from });
+  } else if (value === 'calls') {
+    choose({ kind: 'calls', calls: 'p' });
+  } else {
+    choose(methodPattern(Number(value)));
+  }
+}
+
+/* ---------- link and card ---------- */
+
+/** Show what the address asks for; anything not understood gives the opening state. */
+function readHash() {
+  const asked = location.hash.length > 1;
+  const link = asked ? decodeHash(location.hash) : null;
+  state.rule = link?.rule ?? 'woven';
+  document.querySelector(`input[value=${state.rule}]`).checked = true;
+  setPattern(link?.pattern ?? methodPattern(0), link?.bell ?? 0);
+  $('link-note').textContent = asked && !link ? 'That link could not be read, so here is the opening pattern.' : '';
+  $('link-field').hidden = true;
+  $('share-note').textContent = '';
+}
+
+async function copyLink() {
+  writeHash();
+  const address = new URL(encodeHash({ pattern: state.pattern, rule: state.rule, bell: state.highlight }), location.href).href;
+  try {
+    await navigator.clipboard.writeText(address);
+    $('share-note').textContent = 'Link copied.';
+  } catch {
+    $('link-field').hidden = false;
+    $('link-field').value = address;
+    $('link-field').select();
+    $('share-note').textContent = 'Copy the link from the box.';
+  }
+}
+
+function downloadCard() {
+  const svgText = renderCard({
+    name: state.name,
+    notation: state.notation,
+    ruleWords: RULE_WORDS[state.rule],
+    verdict: verdictText(state.course, state.rule, state.answer),
+    course: state.course,
+    signed: state.signed,
+    highlight: state.highlight,
+  });
+  const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `bellbraid-${state.pattern.kind === 'method' ? state.pattern.method : state.pattern.kind}-${state.rule}.svg`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+$('copy-link').addEventListener('click', copyLink);
+$('card').addEventListener('click', downloadCard);
+window.addEventListener('hashchange', readHash);
+
+$('method').replaceChildren(
+  ...METHODS.map((m, i) => new Option(`${m.name} (${m.stage} bells)`, String(i))),
+  new Option('Your own notation…', 'own'),
+  new Option('Plain Bob Minor with calls…', 'calls'),
+);
+$('method').addEventListener('change', (e) => chooseKind(e.target.value));
 $('ring').addEventListener('click', () => (starting || state.phase === 'playing' ? pause() : start()));
 $('restart').addEventListener('click', () => { reset(); update(); });
 $('pull').addEventListener('click', () => (state.pulled ? putBack() : pullApart()));
 for (const input of document.querySelectorAll('input[name=rule]')) {
   input.addEventListener('change', () => setRule(input.value));
 }
-$('highlight').addEventListener('change', (e) => { state.highlight = Number(e.target.value); update(); });
+$('highlight').addEventListener('change', (e) => { state.highlight = Number(e.target.value); writeHash(); update(); });
 $('speed').addEventListener('input', (e) => {
   state.speed = Number(e.target.value);
   $('speed-value').textContent = `${state.speed}×`;
@@ -358,15 +536,14 @@ new ResizeObserver(() => requestDraw()).observe(svg);
 
 // Browsers may restore form values on reload; make the page agree with its state.
 $('speed').value = '1';
-document.querySelector('input[value=woven]').checked = true;
-setMethod(METHODS[0]);
-$('method').value = '0';
+$('notation').value = '';
+readHash();
 
 // Read-only view for the browser tests.
 window.__bellbraid = Object.freeze({
   get state() {
     return Object.freeze({
-      method: state.method.name, rule: state.rule, phase: state.phase, pulled: state.pulled, pull: state.pull,
+      method: state.name, verdict: state.answer, changes: state.course.rows.length - 1, rule: state.rule, phase: state.phase, pulled: state.pulled, pull: state.pull,
       speed: state.speed, highlight: state.highlight, beat: transport.beat(), next: state.next,
       strikes: state.strikes.length, scheduled: state.scheduled.map((s) => s.slice()),
       audio: context?.state ?? 'none', voices: bells?.voices.size ?? 0,

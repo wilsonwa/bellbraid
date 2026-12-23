@@ -15,6 +15,7 @@
       <h1>Bellbraid</h1>
       <p class="tagline">Ring the changes, get a plait.</p>
       <p id="intro">Three bells, three ribbons: this is the ordinary hair plait.</p>
+      <p id="link-note" class="note" role="status"></p>
     </header>
 
     <div class="stage">
@@ -46,6 +47,31 @@
         <label for="method">Ringing pattern</label>
         <select id="method"></select>
 
+        <div id="own" class="editor" hidden>
+          <label for="bells">Bells</label>
+          <select id="bells">
+            <option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option>
+          </select>
+          <label for="notation">Notation</label>
+          <input id="notation" type="text" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off"
+            spellcheck="false" aria-describedby="notation-help notation-problem own-truth">
+          <p id="notation-problem" class="note" role="status"></p>
+          <p id="own-truth" role="status"></p>
+          <p id="notation-help" class="help">One change per step, with dots between. The numbers are the places that stay put; all the others swap in pairs. <b>x</b> means everyone swaps. What you type is repeated until the bells are back in order.</p>
+        </div>
+
+        <div id="calls" class="editor" hidden>
+          <p class="help">A <b>lead</b> is one repeating block of the method. A call changes its last swap: <b>p</b> is plain, <b>b</b> a bob, <b>s</b> a single. Press a lead to change its call.</p>
+          <ol id="lead-list" aria-label="Calls, lead by lead"></ol>
+          <div class="actions">
+            <button id="add-lead" type="button">Add a lead</button>
+            <button id="remove-lead" type="button">Remove a lead</button>
+            <button id="plain-course" type="button">No calls</button>
+            <button id="extent" type="button">Ring all 720 rows</button>
+          </div>
+          <p id="calls-summary" role="status"></p>
+        </div>
+
         <label for="highlight">Follow one bell</label>
         <select id="highlight"></select>
 
@@ -55,6 +81,13 @@
         <label for="volume">Volume <output id="volume-value" for="volume">70%</output></label>
         <input id="volume" type="range" min="0" max="100" step="5" value="70" aria-valuetext="70 per cent">
       </div>
+
+      <div class="actions share">
+        <button id="copy-link" type="button">Copy link</button>
+        <button id="card" type="button">Download card (SVG)</button>
+      </div>
+      <input id="link-field" type="text" readonly aria-label="Link to this pattern" hidden>
+      <p id="share-note" class="help" role="status"></p>
 
       <p id="audio-note" class="note" hidden>Sound is off or unavailable, so the ribbons run silently. Pause and resume to try again.</p>
       <p id="announce" class="visually-hidden" role="status" aria-live="polite"></p>

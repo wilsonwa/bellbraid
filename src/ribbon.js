@@ -1,6 +1,8 @@
 // Draws a course as ribbons in SVG. Time runs down the page; positions run left to right.
 
 const LABEL_WIDTH = 74;
+/** Courses longer than this are drawn a window at a time. */
+export const WINDOW_ABOVE = 150;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 /** Sizes chosen to fit the course in the box where possible, scrolling when it is long. */
@@ -21,19 +23,27 @@ export function layout(course, width, height) {
 export const positionX = (g, position) => g.centre + (position - (g.n + 1) / 2) * g.spacing;
 export const rowY = (g, row) => g.top + row * g.step;
 
+/** The first and last row in view, after allowing `spread` times the view around its middle. */
+export function rowsInView(g, camera, spread = 1) {
+  const middle = camera + g.view / 2;
+  const half = (g.view / 2) * spread;
+  const clamp = (v) => Math.max(0, Math.min(g.changes, v));
+  return [clamp(Math.floor((middle - half - g.top) / g.step) - 1), clamp(Math.ceil((middle + half - g.top) / g.step) + 1)];
+}
+
 /** Where the camera sits so that `row` is a little below the middle. */
 export function cameraFor(g, row) {
   if (g.total <= g.view) return (g.total - g.view) / 2;
   return Math.max(0, Math.min(g.total - g.view, rowY(g, row) - g.view * 0.55));
 }
 
-const curve = (p) => `M${p[0]}C${p[1]} ${p[2]} ${p[3]}`;
+export const curve = (p) => `M${p[0]}C${p[1]} ${p[2]} ${p[3]}`;
 // A hair of overlap at each end hides the seam between one change and the next.
-const joined = (p) => `M${p[0][0]},${p[0][1] - 0.7}L${p[0]}C${p[1]} ${p[2]} ${p[3]}L${p[3][0]},${p[3][1] + 0.7}`;
-const sCurve = (x0, y0, x1, y1) => [[x0, y0], [x0, (y0 + y1) / 2], [x1, (y0 + y1) / 2], [x1, y1]];
+export const joined = (p) => `M${p[0][0]},${p[0][1] - 0.7}L${p[0]}C${p[1]} ${p[2]} ${p[3]}L${p[3][0]},${p[3][1] + 0.7}`;
+export const sCurve = (x0, y0, x1, y1) => [[x0, y0], [x0, (y0 + y1) / 2], [x1, (y0 + y1) / 2], [x1, y1]];
 
 /** The part of a cubic between parameters a and b. */
-function piece(p, a, b) {
+export function piece(p, a, b) {
   const at = (u, v, w) => {
     let pts = p;
     for (const t of [u, v, w]) {
@@ -59,8 +69,13 @@ function badge(x, y, bell, r, extra = '') {
  * `pull` is 0 (at rest) to 1 (pulled). `apart` chooses what pulling does:
  * true slides each ribbon to its own straight line, false draws the weave tight.
  */
-export function drawRibbons(course, signed, g, { pull = 0, apart = false, highlight = 0, camera = 0 } = {}) {
+export function drawRibbons(course, signed, g, {
+  pull = 0, apart = false, highlight = 0, camera = 0, range = [0, course.rows.length - 1],
+} = {}) {
   const { rows } = course;
+  const [from, to] = range; // changes from..to-1 are drawn
+  const atStart = from === 0;
+  const atEnd = to === rows.length - 1;
   const tight = !apart && pull !== 0;
   const middle = camera + g.view / 2;
   const x = (position, bell) => {
@@ -78,8 +93,8 @@ export function drawRibbons(course, signed, g, { pull = 0, apart = false, highli
   const yEnd = y(rowY(g, rows.length - 1) + stub);
 
   let out = '';
-  const ends = (row, from, to) =>
-    row.map((bell, i) => strand(`M${x(i + 1, bell)},${y(from)}L${x(i + 1, bell)},${y(to)}`, bell, width, muted(bell))).join('');
+  const ends = (row, a, b) =>
+    row.map((bell, i) => strand(`M${x(i + 1, bell)},${y(a)}L${x(i + 1, bell)},${y(b)}`, bell, width, muted(bell))).join('');
 
   const segment = (change, bell) => {
     const from = rows[change].indexOf(bell) + 1;
@@ -92,19 +107,21 @@ export function drawRibbons(course, signed, g, { pull = 0, apart = false, highli
     for (let bell = g.n; bell >= 1; bell--) {
       // One path from end to end, so there is no seam where the end pieces would join.
       let d = '';
-      for (let change = 0; change < rows.length - 1; change++) {
+      for (let change = from; change < to; change++) {
         const p = segment(change, bell);
-        d += `${change ? '' : `M${p[0][0]},${yTop}L${p[0]}`}C${p[1]} ${p[2]} ${p[3]}`;
+        if (change === from) d += atStart ? `M${p[0][0]},${yTop}L${p[0]}` : `M${p[0]}`;
+        d += `C${p[1]} ${p[2]} ${p[3]}`;
       }
-      d += `L${x(last.indexOf(bell) + 1, bell)},${yEnd}`;
+      if (atEnd) d += `L${x(last.indexOf(bell) + 1, bell)},${yEnd}`;
       out += casing(d, width + 7) + strand(d, bell, width, muted(bell));
     }
   } else {
-    out += ends(first, rowY(g, 0) - stub, rowY(g, 0) + 0.7);
-    out += ends(last, rowY(g, rows.length - 1) - 0.7, rowY(g, rows.length - 1) + stub);
-    const byChange = Array.from({ length: rows.length - 1 }, () => []);
-    for (const c of signed) byChange[c.change].push(c);
-    byChange.forEach((crossings, change) => {
+    if (atStart) out += ends(first, rowY(g, 0) - stub, rowY(g, 0) + 0.7);
+    if (atEnd) out += ends(last, rowY(g, rows.length - 1) - 0.7, rowY(g, rows.length - 1) + stub);
+    const byChange = Array.from({ length: to - from }, () => []);
+    for (const c of signed) if (c.change >= from && c.change < to) byChange[c.change - from].push(c);
+    byChange.forEach((crossings, i) => {
+      const change = from + i;
       const crossing = new Set(crossings.flatMap((c) => [c.left, c.right]));
       for (const bell of rows[change]) {
         if (!crossing.has(bell)) out += strand(joined(segment(change, bell)), bell, width, muted(bell));
@@ -131,14 +148,14 @@ export function drawRibbons(course, signed, g, { pull = 0, apart = false, highli
 }
 
 /** The column of rows written as numbers. */
-export function drawLabels(course, g, highlight = 0) {
+export function drawLabels(course, g, highlight = 0, range = [0, course.rows.length - 1]) {
   const size = Math.min(15, g.step * 0.42);
   const left = positionX(g, g.n) + g.ribbon / 2 + 14;
   const cell = Math.min(size * 0.72, (g.width - left - 4) / g.n);
-  return course.rows.map((row, k) =>
-    `<g class="rowlabel" data-row="${k}">` +
+  return course.rows.slice(range[0], range[1] + 1).map((row, k) =>
+    `<g class="rowlabel" data-row="${range[0] + k}">` +
     row.map((bell, i) =>
-      `<text class="${highlight === bell ? `hot b${bell}` : ''}" x="${left + i * cell + cell / 2}" y="${rowY(g, k)}" font-size="${size}">${bell}</text>`,
+      `<text class="${highlight === bell ? `hot b${bell}` : ''}" x="${left + i * cell + cell / 2}" y="${rowY(g, range[0] + k)}" font-size="${size}">${bell}</text>`,
     ).join('') + '</g>').join('');
 }
 

@@ -43,3 +43,30 @@ Known weak points:
 To look into:
 
 - Every woven course may be provably tangled without the matrix check: each neighbouring pair of positions is always crossed the same way round, and Dehornoy’s ordering says such a braid is never trivial. Verify against a source before relying on it.
+
+## v0.2: make your own
+
+Changed:
+
+- Typed notation for 3 to 6 bells, with the last working ribbon kept while the text is wrong.
+- Plain Bob Minor with a plain, bob or single for each lead. A block of up to 60 leads is repeated whole until it ends in rounds. The preset `ppppbbsppb` rings six times for all 720 rows; a unit test checks it.
+- The address holds pattern, rule and followed bell. It is checked strictly and capped in length; anything not understood opens the first page with a short message.
+- A downloadable ribbon card (SVG, greys only).
+- Courses over 150 changes are drawn a few screens at a time.
+- An unknown answer now has its own wording, and the pull gives one tug and lets go.
+- Ribbons that never cross are no longer explained as lying at different heights.
+
+What the v0.1 review found, fixed and left open is listed under v0.1 above. Its fixes and tests are kept.
+
+Choices:
+
+- Bells are limited to 3 to 6 on the page, the range that has tuning and colours, although the engine accepts up to 9.
+- Calls are entered as a repeating block, not as every lead of a long touch, so 720 rows take ten presses or one preset.
+
+Open:
+
+- No pattern is known to give “cannot tell” under either rule (about 59,000 random woven patterns gave none), so that state is tested by forcing it. The Dehornoy note below would explain this if it holds up.
+- If a touch comes round part way through a block, ringing carries on to the block's end (and then reports repeated rows). Ringers would stop.
+- Notation shorthand with commas is refused.
+- The card is checked in Chromium only and has not been printed on paper. A 720-row card is wide (about 2000 by 1600 units), so its text is small on one sheet.
+- Still no listening test, real phone, Safari or Firefox.

@@ -104,3 +104,28 @@ details p { color: var(--dim); }
 details b { color: var(--snow); }
 .note { color: var(--lamp); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* own patterns, calls and sharing */
+.settings .editor { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+.settings .editor[hidden], #link-field[hidden] { display: none; }
+.editor > p, .editor > ol, .editor > .actions { grid-column: 1 / -1; margin: 0; }
+.editor p:empty { display: none; }
+.settings .editor select { grid-column: auto; width: auto; justify-self: start; min-width: 5em; }
+.settings .editor input, #link-field { font: inherit; font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--snow); background: var(--night-2); border: 1px solid #6873a3; border-radius: 8px; padding: 6px 10px; min-height: 40px; width: 100%; }
+.editor input[aria-invalid=true] { border-color: var(--lamp); border-style: dashed; }
+.help { color: var(--dim); font-size: 0.9rem; line-height: 1.4; }
+.help b { color: var(--snow); }
+#lead-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 4px; max-height: 200px; overflow-y: auto; }
+#lead-list button { width: 100%; min-height: 36px; padding: 0; font-family: ui-monospace, Menlo, Consolas, monospace; }
+#lead-list .call-b { background: var(--lamp); border-color: var(--lamp); color: #1a1405; font-weight: 700; }
+#lead-list .call-s { background: var(--snow); border-color: var(--snow); color: #1a1405; font-weight: 700; }
+.editor .actions button { font-size: 0.9rem; }
+.share { margin-top: 16px; }
+#share-note:empty, #link-note:empty { display: none; }
+
+/* On a narrow screen keep the ribbons in sight while a pattern is being edited. */
+@media (max-width: 819px) {
+  main.editing { display: flex; flex-direction: column; }
+  main.editing .panel :is(input, select, button) { scroll-margin-top: calc(max(38vh, 220px) + 12px); }
+  main.editing .stage { position: sticky; top: 0; z-index: 1; height: 38vh; min-height: 220px; flex: none; }
+}
