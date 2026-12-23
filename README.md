@@ -4,6 +4,8 @@
 
 ![Three ribbons plaited by Plain Hunt on Three](docs/opening.png)
 
+**Live:** https://wilsonwa.github.io/bellbraid/
+
 Bell ringers ring every bell once per row, and between rows a bell may only swap with a neighbour. Draw each swap as two ribbons crossing and you have a braid. The bells decide where ribbons cross but not which goes over, so you choose:
 
 - **Woven:** over and under in turn. On three bells this is the ordinary hair plait.
@@ -14,6 +16,14 @@ Both sound the same. Press **Pull it apart** on each and see the difference.
 | Ringing | Woven, pulled | Layered, pulled |
 |---|---|---|
 | ![Phone view while ringing](docs/phone-ringing.png) | ![Woven ribbons staying tangled](docs/phone-woven.png) | ![Layered ribbons lying straight](docs/phone-layered.png) |
+
+## Play
+
+There is a second page of 18 puzzles, `play.html`, linked from the first. You choose which neighbours swap and, from the second chapter, which ribbon goes over. Reach the goal; then, if everyone is home, the ribbons are tugged and come apart or hold.
+
+<img src="docs/puzzle-plait.png" alt="The plait puzzle, solved, on a phone" width="300">
+
+The puzzles decide “loose” or “tangled” exactly, with both ends held still, by **handle reduction** (Dehornoy): the crossings are simplified using only moves the ribbons themselves could make. If none is left they come apart; if the method stops with some left, they cannot. This differs from the first page's check, described below, which can only prove a tangle. The rules and levels are in [GAME.md](GAME.md). Each level's facts were computed by exhaustive search, twice, by separate programs (`reference/make_levels.py` and `src/game/solver.js`).
 
 ## Make your own
 

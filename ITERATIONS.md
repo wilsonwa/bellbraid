@@ -88,3 +88,26 @@ Open:
 - The row slider appears only for courses over 12 changes. On touch screens the ribbon itself cannot be dragged, only the slider.
 - Printing is checked with Chromium's PDF output only, not other browsers or a real printer.
 - The open points listed under v0.2 above, except the one about ringing on past rounds, which is fixed.
+
+## v0.3: the puzzles
+
+Changed:
+
+- A second page, `play.html`, with 18 levels in three chapters, as set out in `GAME.md`. The two pages link to each other.
+- Handle reduction decides loose or tangled; a separate solver with Dynnikov coordinates checks every level against the Python oracle.
+- The ribbon drawing gained options for the puzzles. Their defaults leave the first page as it was.
+- Published with GitHub Pages from the repository root, so all paths are relative.
+
+Choices:
+
+- The next step is always drawn faintly, straight until a swap is chosen, so the ribbons reach the bells.
+- The gap buttons sit in their own line below the bells, so neither covers the other.
+- On a wide screen the bells and gaps stay under the ribbons; everything else is on the right.
+- While a loose braid is pulled straight, two ribbons can pass each other away from where they crossed. The one that was on top when that pair crossed stays on top.
+
+Open:
+
+- The pull is an illustration. It does not play out the reduction step by step.
+- A long tangle on a small phone is drawn very flat once solved, and can still need scrolling.
+- The bells under the ribbons show the present order, while the faint next step ends in the next one.
+- No newcomer has played it. No real phone, screen reader, Safari or Firefox has been tried, and nobody has listened to it.
