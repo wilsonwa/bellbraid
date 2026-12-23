@@ -63,3 +63,7 @@ The bells are synthesised in the browser from seven decaying partials; nothing i
 - Method notation and lead heads were checked against the Central Council of Church Bell Ringers’ Methods Library (via the [kneasle/cc-method-lib](https://github.com/kneasle/cc-method-lib) copy, September 2023).
 - Bell partials draw on Bill Hibbert’s writing on bell tuning.
 - Sources and their reliability are listed in [reference/RESEARCH.md](reference/RESEARCH.md).
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
