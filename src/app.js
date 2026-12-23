@@ -1,8 +1,8 @@
 // State and wiring.
 import { METHODS, signCrossings, verdict } from './engine/index.js';
 import {
-  CALLS, EXTENT_CALLS, MAX_LEADS, build, methodPattern, methodIndex, truthText, verdictText, times,
-  encodeHash, decodeHash,
+  CALLS, EXTENT_CALLS, MAX_LEADS, build, methodPattern, methodIndex, truthText, verdictText,
+  encodeHash, decodeHash, blockText,
 } from './pattern.js';
 import { renderCard } from './card.js';
 import { Transport, strikeList, rowBeat } from './timing.js';
@@ -20,6 +20,8 @@ const LOOKAHEAD = 0.45; // seconds of audio scheduled ahead: rides out a busy or
 const TICK_MS = 25;
 const LEAD_IN = -0.5; // beats before the first strike
 const PULL_MS = 1400;
+const SEEK_EARLY = 0.001; // beats: lands just before a row's first strike, so it still sounds
+const SCRUB_ABOVE = 12; // courses this short are always shown whole
 
 const state = {
   pattern: methodPattern(0),
@@ -182,7 +184,7 @@ function nowSounding() {
   const stage = state.course.stage;
   const last = state.course.rows.length - 1;
   let row = 0;
-  while (row < last && rowBeat(row + 1, stage) <= beat) row++;
+  while (row < last && rowBeat(row + 1, stage) <= beat + SEEK_EARLY * 2) row++;
   const into = beat - rowBeat(row, stage);
   const place = into >= 0 && into < stage ? Math.floor(into) : -1;
   // The line rests on a row while it rings, then glides to the next one.
@@ -192,6 +194,55 @@ function nowSounding() {
     float += t * t * (3 - 2 * t);
   }
   return { row, place, float };
+}
+
+/* ---------- moving through the course by hand ---------- */
+
+/** Go to a row while not ringing. Ring or Resume carries on from there. */
+function scrub(row) {
+  const to = Math.max(0, Math.min(state.course.rows.length - 1, Math.round(row)));
+  if (starting || state.phase === 'playing') pause();
+  transport.seek(to ? rowBeat(to, state.course.stage) - SEEK_EARLY : LEAD_IN);
+  state.phase = to ? 'paused' : 'idle';
+  dirty = true;
+  update();
+}
+
+let shownRow = -1;
+
+/** The row readout, the slider, and which lead of the calls is being rung. */
+function showPlace(row) {
+  if (row === shownRow) return;
+  shownRow = row;
+  const changes = state.course.rows.length - 1;
+  const lead = Math.min(Math.floor(row / state.course.leadLength), state.course.leads - 1);
+  const words = `Row ${row} of ${changes}` +
+    (state.pattern.kind === 'calls' ? `, lead ${lead + 1} of ${state.course.leads}` : '');
+  $('place').textContent = words;
+  $('scrub').value = String(row);
+  $('scrub').setAttribute('aria-valuetext', words);
+  if (state.pattern.kind !== 'calls') return;
+  const current = row ? lead % state.pattern.calls.length : -1;
+  [...$('lead-list').children].forEach((item, i) => {
+    if (i === current) item.firstElementChild.setAttribute('aria-current', 'step');
+    else item.firstElementChild.removeAttribute('aria-current');
+  });
+}
+
+let wheeled = 0;
+function onWheel(event) {
+  if (!geometry || geometry.changes <= SCRUB_ABOVE || state.phase === 'playing' || starting || event.ctrlKey) return;
+  const at = nowSounding().row;
+  const row = state.phase === 'ended' ? geometry.changes : state.phase === 'idle' ? 0 : at;
+  // At either end, let the page scroll as usual.
+  if ((event.deltaY < 0 && row === 0) || (event.deltaY > 0 && row === geometry.changes)) return;
+  event.preventDefault();
+  wheeled += event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+  const rows = Math.trunc(wheeled / geometry.step);
+  if (rows) {
+    wheeled -= rows * geometry.step;
+    scrub(row + rows);
+  }
 }
 
 /* ---------- pulling ---------- */
@@ -269,6 +320,7 @@ function draw(time) {
     drawnCamera = camera;
     dirty = false;
   }
+  showPlace(state.phase === 'ended' ? state.course.rows.length - 1 : following ? sounding.row : 0);
   $('playhead').innerHTML = following && !state.pulled
     ? drawPlayhead(state.course, geometry, { ...sounding, highlight: state.highlight })
     : '';
@@ -313,6 +365,7 @@ function describe() {
 
 /** The address bar always holds a link to what is on screen. */
 function writeHash() {
+  $('link-note').textContent = '';
   try {
     history.replaceState(null, '', encodeHash({ pattern: state.pattern, rule: state.rule, bell: state.highlight }));
   } catch {
@@ -339,6 +392,9 @@ function setPattern(pattern, highlight = 0) {
   );
   $('highlight').value = String(state.highlight);
   const changes = course.rows.length - 1;
+  $('scrubber').hidden = changes <= SCRUB_ABOVE;
+  $('scrub').max = String(changes);
+  shownRow = -1;
   $('intro').textContent = pattern.kind === 'method' && name === 'Plain Hunt on Three'
     ? 'Three bells, three ribbons: woven, this is the ordinary hair plait.'
     : `${name}: ${pattern.kind === 'own' ? '' : `${course.stage} bells, `}one ribbon each, and ${changes} ${changes === 1 ? 'row' : 'rows'} before they are back in order.`;
@@ -351,7 +407,6 @@ function setPattern(pattern, highlight = 0) {
 
 /** A change made by the visitor, as opposed to one read from the address. */
 function choose(pattern, highlight) {
-  $('link-note').textContent = '';
   setPattern(pattern, highlight);
   writeHash();
 }
@@ -366,7 +421,7 @@ function showEditor() {
   document.querySelector('main').classList.toggle('editing', kind !== 'method');
   if (kind === 'own') {
     // Do not rewrite the field under the visitor's cursor.
-    if ($('notation').value.trim() !== state.pattern.notation.trim()) $('notation').value = state.pattern.notation;
+    if (finished($('notation').value) !== state.pattern.notation.trim()) $('notation').value = state.pattern.notation;
     $('bells').value = String(state.pattern.bells);
     showProblem('');
     $('own-truth').textContent = truthText(state.course);
@@ -380,8 +435,11 @@ function showProblem(message) {
   if (message) $('own-truth').textContent = 'The ribbons still show your last working pattern.';
 }
 
+/** The notation without a single closing dot, which only means "still typing". */
+const finished = (text) => text.trim().replace(/(?<=[^.\s])\s*\.$/, '');
+
 function typed() {
-  const pattern = { kind: 'own', bells: Number($('bells').value), notation: $('notation').value };
+  const pattern = { kind: 'own', bells: Number($('bells').value), notation: finished($('notation').value) };
   const unchanged = state.pattern.kind === 'own' && state.pattern.bells === pattern.bells &&
     state.pattern.notation.trim() === pattern.notation.trim();
   if (unchanged) {
@@ -412,13 +470,16 @@ function showCalls() {
     const button = list.children[i].firstElementChild;
     button.textContent = call;
     button.className = `call-${call}`;
-    button.setAttribute('aria-label', `Lead ${i + 1}: ${CALLS[call].name}. Change the call.`);
+    const unused = i >= state.course.leads;
+    button.classList.toggle('unrung-lead', unused);
+    button.setAttribute('aria-label',
+      `Lead ${i + 1}: ${CALLS[call].name}${unused ? ', not reached' : ''}. Change the call.`);
   });
   $('add-lead').disabled = calls.length >= MAX_LEADS;
   $('remove-lead').disabled = calls.length <= 1;
-  const { blocks, leads, rows } = state.course;
+  const { leads, rows } = state.course;
   $('calls-summary').textContent =
-    `${calls.length === 1 ? 'This lead is' : `These ${calls.length} leads are`} rung ${times(blocks)} to get back to rounds: ` +
+    `${calls.length === 1 ? 'This lead is' : `These ${calls.length} leads are`} ${blockText(calls.length, leads)}: ` +
     `${leads} leads, ${rows.length - 1} changes. ${truthText(state.course)}`;
 }
 
@@ -434,8 +495,13 @@ $('lead-list').addEventListener('click', (e) => {
   setCalls(calls.join(''));
   $('announce').textContent = `Lead ${i + 1}: ${CALLS[calls[i]].name}.`;
 });
-$('add-lead').addEventListener('click', () => setCalls(`${currentCalls()}p`));
-$('remove-lead').addEventListener('click', () => setCalls(currentCalls().slice(0, -1)));
+/** A button that has just disabled itself would drop keyboard focus; hand it to its partner. */
+function changeLength(calls, button, partner) {
+  setCalls(calls);
+  if ($(button).disabled) $(partner).focus();
+}
+$('add-lead').addEventListener('click', () => changeLength(`${currentCalls()}p`, 'add-lead', 'remove-lead'));
+$('remove-lead').addEventListener('click', () => changeLength(currentCalls().slice(0, -1), 'remove-lead', 'add-lead'));
 $('plain-course').addEventListener('click', () => setCalls('p'));
 $('extent').addEventListener('click', () => setCalls(EXTENT_CALLS));
 $('notation').addEventListener('input', typed);
@@ -500,6 +566,8 @@ function downloadCard() {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
+$('scrub').addEventListener('input', (e) => scrub(Number(e.target.value)));
+svg.addEventListener('wheel', onWheel, { passive: false });
 $('copy-link').addEventListener('click', copyLink);
 $('card').addEventListener('click', downloadCard);
 window.addEventListener('hashchange', readHash);

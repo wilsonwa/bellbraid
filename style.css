@@ -115,7 +115,7 @@ details b { color: var(--snow); }
 .editor input[aria-invalid=true] { border-color: var(--lamp); border-style: dashed; }
 .help { color: var(--dim); font-size: 0.9rem; line-height: 1.4; }
 .help b { color: var(--snow); }
-#lead-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 4px; max-height: 200px; overflow-y: auto; }
+#lead-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 4px; }
 #lead-list button { width: 100%; min-height: 36px; padding: 0; font-family: ui-monospace, Menlo, Consolas, monospace; }
 #lead-list .call-b { background: var(--lamp); border-color: var(--lamp); color: #1a1405; font-weight: 700; }
 #lead-list .call-s { background: var(--snow); border-color: var(--snow); color: #1a1405; font-weight: 700; }
@@ -128,4 +128,16 @@ details b { color: var(--snow); }
   main.editing { display: flex; flex-direction: column; }
   main.editing .panel :is(input, select, button) { scroll-margin-top: calc(max(38vh, 220px) + 12px); }
   main.editing .stage { position: sticky; top: 0; z-index: 1; height: 38vh; min-height: 220px; flex: none; }
+}
+
+#scrubber { display: flex; gap: 10px; align-items: center; padding: 2px 12px; border-top: 1px solid #343e66; }
+#scrubber[hidden] { display: none; }
+#scrub { flex: 1; min-width: 0; min-height: 32px; accent-color: var(--lamp); }
+#place { font-variant-numeric: tabular-nums; font-size: 0.85rem; white-space: nowrap; }
+#lead-list button[aria-current] { outline: 2px solid var(--snow); outline-offset: 1px; box-shadow: 0 0 8px var(--lamp); }
+#lead-list button.unrung-lead { opacity: 0.45; border-style: dashed; }
+
+@media (max-width: 500px) {
+  #scrubber { flex-direction: column; align-items: stretch; gap: 0; padding-bottom: 4px; }
+  #scrub { flex: none; width: 100%; }
 }

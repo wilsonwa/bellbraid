@@ -20,7 +20,8 @@ Both sound the same. Press **Pull it apart** on each and see the difference.
 - **Type notation** for 3 to 6 bells. Each step is one change: the numbers are the places that stay put, everyone else swaps in pairs, `x` means all swap, and dots separate changes. What you type is repeated until the bells are back in order. Comma shorthand is not understood.
 - **Call Plain Bob Minor.** Make each lead plain, bob or single. The preset `ppppbbsppb`, rung six times, gives all 720 orders of six bells once each.
 - **Share it.** The address bar always holds the pattern, crossing rule and followed bell, for example `#bells=4&own=x.14.x.12&rule=layered&bell=3`.
-- **Print it.** “Download card” saves an SVG in black, white and grey, with its name, notation and verdict. Long patterns wrap into columns; beyond 960 changes it draws the first 960 and says so.
+- **Move through it.** While not ringing, use the row slider or mouse wheel; ringing carries on from there.
+- **Print it.** “Download card” saves an SVG in black, white and grey, with its name, notation and verdict. It prints on one A4 or Letter sheet. Long patterns wrap into columns; beyond 960 changes it draws the first 960 and says so.
 
 ![All 720 rows, with one bell followed](docs/calls-720.png)
 
@@ -36,7 +37,7 @@ npm start          # then open http://127.0.0.1:8000/
 
 ```sh
 npm test               # engine, rhythm and bell synthesis (node:test)
-npm run test:browser   # the page in Chromium; needs Playwright installed
+npm run test:browser   # the page in Chromium; needs Playwright (print test also uses poppler)
 npm run screenshots    # writes pictures of the main states to test-results/
 ```
 

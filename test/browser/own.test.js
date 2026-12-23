@@ -39,10 +39,17 @@ test('typing notation shows the ribbon once valid and keeps the last good one', 
   assert.match(await text(page, 'own-truth'), /No row is rung twice/);
   assert.equal(await page.inputValue('#notation'), 'x.14.x.12', 'the field is left as typed');
 
+  // One closing dot only means "still typing".
   await page.locator('#notation').pressSequentially('.');
   s = await state(page);
   assert.equal(s.changes, 12);
+  assert.equal(await text(page, 'notation-problem'), '');
+  assert.equal(await page.inputValue('#notation'), 'x.14.x.12.');
+  assert.match(new URL(page.url()).hash, /own=x\.14\.x\.12$/);
+  await page.locator('#notation').pressSequentially('.');
   assert.match(await text(page, 'notation-problem'), /nothing between/);
+  await page.fill('#notation', '');
+  assert.match(await text(page, 'notation-problem'), /for example x\.14 for 4 bells/);
 
   await page.fill('#notation', '34');
   assert.match(await text(page, 'own-truth'), /No row is rung twice/);
@@ -240,5 +247,72 @@ test('the editors work from the keyboard and fit a 360 px screen', async () => {
   assert.ok(stage.y >= -1 && stage.y < 5, `stage at ${stage.y}`);
   assert.ok(field.y >= stage.y + stage.height, 'the field is not hidden behind the ribbons');
   assert.deepEqual(problems, []);
+  await context.close();
+});
+
+test('a long course can be moved through by hand, and rung from there', async () => {
+  const { page, context, problems } = await open('#calls=ppppbbsppb');
+  assert.equal(await text(page, 'place'), 'Row 0 of 720, lead 1 of 60');
+  await page.fill('#scrub', '400');
+  await settle(page);
+  let s = await state(page);
+  assert.equal(s.phase, 'paused');
+  assert.equal(await text(page, 'place'), 'Row 400 of 720, lead 34 of 60');
+  assert.equal(await page.locator('#labels .rowlabel[data-row="400"]').count(), 1);
+  assert.equal(await page.locator('#lead-list [aria-current]').getAttribute('data-lead'), '3');
+
+  await page.focus('#scrub');
+  await page.keyboard.press('ArrowRight');
+  await settle(page);
+  assert.match(await text(page, 'place'), /^Row 401 /);
+  await page.hover('#ribbon');
+  await page.mouse.wheel(0, 600);
+  await page.waitForFunction(() => parseInt(document.getElementById('place').textContent.slice(4), 10) > 402);
+  const row = parseInt((await text(page, 'place')).slice(4), 10);
+
+  await page.click('#ring');
+  await page.waitForFunction(() => window.__bellbraid.state.scheduled.length >= 6);
+  s = await state(page);
+  assert.equal(s.scheduled[0][0], row * 6, 'the first strike is the first bell of that row');
+  await page.fill('#scrub', '0');
+  s = await state(page);
+  assert.deepEqual([s.phase, s.beat], ['idle', -0.5]);
+  assert.deepEqual(problems, []);
+  await context.close();
+});
+
+test('short courses have no row slider', async () => {
+  const { page, context } = await open();
+  assert.equal(await page.locator('#scrubber').isVisible(), false);
+  await context.close();
+});
+
+test('the bad-link message goes once something is changed', async () => {
+  const { page, context } = await open('#nonsense');
+  assert.match(await text(page, 'link-note'), /could not be read/);
+  await page.check('input[value=layered]');
+  assert.equal(await text(page, 'link-note'), '');
+  await context.close();
+});
+
+test('leads: partial blocks are shown, the whole list is visible, and focus is kept', async () => {
+  const { page, context } = await open('#calls=ppppp');
+  await page.focus('#add-lead');
+  await page.keyboard.press('Enter');
+  assert.equal((await state(page)).changes, 60);
+  assert.match(await text(page, 'calls-summary'), /until rounds comes back after 5 leads: 5 leads, 60 changes/);
+  assert.match(await page.locator('#lead-list button').nth(5).getAttribute('aria-label'), /not reached/);
+
+  await page.evaluate(() => { location.hash = `#calls=${'p'.repeat(59)}`; });
+  await page.waitForFunction(() => document.querySelectorAll('#lead-list button').length === 59);
+  assert.ok(await page.locator('#lead-list').evaluate((e) => e.scrollHeight <= e.clientHeight + 1));
+  await page.focus('#add-lead');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'remove-lead');
+  await page.evaluate(() => { location.hash = '#calls=pp'; });
+  await page.waitForFunction(() => document.querySelectorAll('#lead-list button').length === 2);
+  await page.focus('#remove-lead');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'add-lead');
   await context.close();
 });

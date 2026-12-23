@@ -25,6 +25,10 @@
         <g id="labels" aria-hidden="true"></g>
         <g id="playhead" aria-hidden="true"></g>
       </svg>
+      <div id="scrubber" hidden>
+        <input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Move through the rows">
+        <output id="place" for="scrub">Row 0</output>
+      </div>
       <p id="verdict" role="status" aria-live="polite"></p>
     </div>
 

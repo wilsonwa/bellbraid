@@ -49,7 +49,7 @@ To look into:
 Changed:
 
 - Typed notation for 3 to 6 bells, with the last working ribbon kept while the text is wrong.
-- Plain Bob Minor with a plain, bob or single for each lead. A block of up to 60 leads is repeated whole until it ends in rounds. The preset `ppppbbsppb` rings six times for all 720 rows; a unit test checks it.
+- Plain Bob Minor with a plain, bob or single for each lead. A block of up to 60 leads is repeated until a lead ends in rounds. The preset `ppppbbsppb` rings six times for all 720 rows; a unit test checks it.
 - The address holds pattern, rule and followed bell. It is checked strictly and capped in length; anything not understood opens the first page with a short message.
 - A downloadable ribbon card (SVG, greys only).
 - Courses over 150 changes are drawn a few screens at a time.
@@ -66,7 +66,25 @@ Choices:
 Open:
 
 - No pattern is known to give “cannot tell” under either rule (about 59,000 random woven patterns gave none), so that state is tested by forcing it. The Dehornoy note below would explain this if it holds up.
-- If a touch comes round part way through a block, ringing carries on to the block's end (and then reports repeated rows). Ringers would stop.
+- ~~A touch that came round part way through a block rang on to the block's end.~~ Fixed after the second review.
 - Notation shorthand with commas is refused.
-- The card is checked in Chromium only and has not been printed on paper. A 720-row card is wide (about 2000 by 1600 units), so its text is small on one sheet.
+- The card is checked in Chromium only and has not been printed on paper. See the second review below for paper sizes.
 - Still no listening test, real phone, Safari or Firefox.
+
+### Second-tier review of v0.2
+
+Fixed:
+
+- Cards did not fit paper: the Cambridge card broke across two sheets mid-column and the 720-row card lost columns 8 to 12. Cards now have a physical width, choose their columns for a page-like shape, and print on one A4 or Letter sheet. A test prints them to PDF. The card names the followed bell.
+- Rounds was only checked at the end of a block of calls, so adding a lead to the plain course gave a false 120 changes. Ringing now stops at the first lead end in rounds.
+- Long patterns could only be seen by ringing through. A row slider and the mouse wheel move through them while idle or paused, ringing carries on from the chosen row, a “row n of N” readout shows the place and the current lead is marked.
+- A single closing dot no longer counts as an error while typing, and the empty-field example suits the bell count. Links still refuse it in other positions.
+- Links now survive trailing punctuation, empty parts and added parameters; the page's own values are checked as strictly as before.
+- A bad-link message stayed after changes; the lead list looked complete when it was not; focus was lost when Add or Remove disabled itself; the link length cap had no test.
+
+Open:
+
+- A 720-row card fits one sheet, but its ribbons are about 1 mm wide and its column labels very small. A larger sheet or several pages would read better.
+- The row slider appears only for courses over 12 changes. On touch screens the ribbon itself cannot be dragged, only the slider.
+- Printing is checked with Chromium's PDF output only, not other browsers or a real printer.
+- The open points listed under v0.2 above, except the one about ringing on past rounds, which is fixed.

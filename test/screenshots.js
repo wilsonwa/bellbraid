@@ -1,4 +1,5 @@
 // Writes screenshots of the main states to the folder given (default test-results/).
+import { execFileSync } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -70,6 +71,9 @@ for (const [size, options] of Object.entries(sizes)) {
   await page.click('#extent');
   await page.waitForTimeout(200);
   await shot('calls', { fullPage: true });
+  await page.fill('#scrub', '400');
+  await page.waitForTimeout(150);
+  await shot('calls-scrubbed');
   await page.click('#pull');
   await pulled();
   await page.waitForTimeout(100);
@@ -86,11 +90,16 @@ for (const [size, options] of Object.entries(sizes)) {
       const [download] = await Promise.all([page.waitForEvent('download'), page.click('#card')]);
       const file = join(out, `${name}.svg`);
       await download.saveAs(file);
+      // As printed: one A4 sheet, turned into a picture if poppler is there.
       const card = await context.newPage();
       await card.goto(pathToFileURL(resolve(file)).href);
-      const [width, height] = await card.evaluate(() => ['width', 'height'].map((a) => Number(document.documentElement.getAttribute(a))));
-      await card.setViewportSize({ width, height });
-      await card.screenshot({ path: join(out, `${name}.png`) });
+      const margin = { top: '10mm', right: '10mm', bottom: '10mm', left: '10mm' };
+      await card.pdf({ path: join(out, `${name}.pdf`), format: 'A4', margin });
+      try {
+        execFileSync('pdftoppm', ['-r', '110', '-png', '-singlefile', join(out, `${name}.pdf`), join(out, name)]);
+      } catch {
+        console.log(`pdftoppm not available; see ${name}.pdf`);
+      }
       await card.close();
     }
   }

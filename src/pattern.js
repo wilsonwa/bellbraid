@@ -11,6 +11,7 @@ export const STAGES = [3, 4, 5, 6];
 export const MAX_NOTATION = 200;
 export const MAX_LEADS = 60;
 export const MAX_HASH = 600;
+export const EXAMPLES = { 3: '3.1', 4: 'x.14', 5: '5.1', 6: 'x.16' };
 
 const PLAIN_BOB_BODY = 'x.16.x.16.x.16.x.16.x.16.x';
 export const CALLS = {
@@ -29,7 +30,7 @@ export const methodIndex = (id) => METHODS.findIndex((m) => slug(m.name) === id)
 export function checkNotation(text, stage) {
   if (!STAGES.includes(stage)) throw new Error('This page rings 3, 4, 5 or 6 bells.');
   if (text.length > MAX_NOTATION) throw new Error(`That is too long: ${MAX_NOTATION} characters at most.`);
-  if (text.trim() === '') throw new Error('Type some notation, for example x.14.x.12 for four bells.');
+  if (text.trim() === '') throw new Error(`Type some notation, for example ${EXAMPLES[stage]} for ${stage} bells.`);
   if (text.includes(',')) {
     throw new Error('Commas (the mirror-image shorthand) are not understood here. Write every change out, with dots between.');
   }
@@ -63,13 +64,19 @@ export function build(pattern) {
   const course = makeTouch([...calls].map((c) => `${PLAIN_BOB_BODY}.${CALLS[c].end}`), 6);
   return {
     name: /^p+$/.test(calls) ? 'Plain Bob Minor' : 'Plain Bob Minor with calls',
-    notation: `calls ${calls} (p plain, b bob, s single), rung ${times(course.blocks)}; ` +
+    notation: `calls ${calls} (p plain, b bob, s single), ${blockText(calls.length, course.leads)}; ` +
       `each lead is ${PLAIN_BOB_BODY} then 12, 14 or 1234`,
     course,
   };
 }
 
 export const times = (n) => (n === 1 ? 'once' : `${n} times`);
+
+/** How often a block of calls is rung, when ringing stops at the first lead end in rounds. */
+export function blockText(length, leads) {
+  if (leads % length === 0) return `rung ${times(leads / length)}`;
+  return `rung until rounds comes back after ${leads} ${leads === 1 ? 'lead' : 'leads'}`;
+}
 const factorial = (n) => (n <= 1 ? 1 : n * factorial(n - 1));
 
 /** What to say about repeated rows. */
@@ -118,15 +125,19 @@ export function encodeHash({ pattern, rule, bell }) {
   return `#${parts.join('&')}`;
 }
 
-/** Returns { pattern, rule, bell }, or null for anything that is not exactly understood. */
+/**
+ * Returns { pattern, rule, bell }, or null. Punctuation picked up from the sentence around a
+ * link, empty parts and parameters added by others are dropped; our own values are strict.
+ */
 export function decodeHash(hash) {
   if (typeof hash !== 'string' || hash.length > MAX_HASH) return null;
   const values = new Map();
   try {
-    for (const part of hash.replace(/^#/, '').split('&')) {
+    for (const part of hash.replace(/^#/, '').replace(/[.,;:!?)]+$/, '').split('&')) {
       const at = part.indexOf('=');
       const key = part.slice(0, at);
-      if (at < 1 || values.has(key) || !['method', 'bells', 'own', 'calls', 'rule', 'bell'].includes(key)) return null;
+      if (at < 1 || !['method', 'bells', 'own', 'calls', 'rule', 'bell'].includes(key)) continue;
+      if (values.has(key)) return null;
       values.set(key, decodeURIComponent(part.slice(at + 1)));
     }
     if (['method', 'own', 'calls'].filter((k) => values.has(k)).length !== 1) return null;

@@ -5,11 +5,10 @@ import {
   EXTENT_CALLS, MAX_HASH, MAX_LEADS, MAX_NOTATION, build, checkNotation, decodeHash, encodeHash,
   methodPattern, truthText, verdictText,
 } from '../../src/pattern.js';
-import { renderCard, wrap, ROWS_PER_COLUMN, MAX_COLUMNS } from '../../src/card.js';
+import { renderCard, wrap, MAX_ROWS, MAX_ASPECT } from '../../src/card.js';
 
 test('the preset calls, rung six times, give all 720 rows exactly once', () => {
   const { course } = build({ kind: 'calls', calls: EXTENT_CALLS });
-  assert.equal(course.blocks, 6);
   assert.equal(course.leads, 60);
   assert.equal(course.rows.length - 1, 720);
   assert.equal(new Set(course.rows.slice(1).map(rowText)).size, 720);
@@ -31,6 +30,25 @@ test('calls change only the last swap of a lead', () => {
 test('a block of one lead is the plain course', () => {
   assert.deepEqual(makeTouch(['3.1'], 3), makeCourse('3.1', 3));
   assert.throws(() => makeTouch(['3.1'], 3, { maxChanges: 4 }), /does not come back/);
+});
+
+test('ringing stops at the first lead end in rounds, even part way through the block', () => {
+  for (const calls of ['pppppp', 'ppppppp', 'p'.repeat(60)]) {
+    const { course, notation } = build({ kind: 'calls', calls });
+    assert.equal(course.rows.length - 1, 60, calls);
+    assert.equal(course.leads, 5);
+    assert.ok(isTrue(course));
+    assert.match(notation, /rung until rounds comes back after 5 leads/);
+  }
+});
+
+test('the empty-field example is valid for its bell count', () => {
+  for (const bells of [3, 4, 5, 6]) {
+    let message = '';
+    try { checkNotation('', bells); } catch (error) { message = error.message; }
+    const example = message.match(/for example (\S+) for/)[1];
+    checkNotation(example, bells);
+  }
 });
 
 test('every block of the longest length stays within the cap', () => {
@@ -80,6 +98,23 @@ test('share links round-trip', () => {
   assert.equal(encodeHash(cases[3]), '#calls=ppppbbsppb&bell=1');
 });
 
+test('links survive punctuation, empty parts and added parameters', () => {
+  const plait = { pattern: methodPattern(0), rule: 'layered', bell: 0 };
+  const good = '#method=plain-hunt-on-three&rule=layered';
+  for (const hash of [`${good}.`, `${good}).`, `${good}!?;:,`, `${good}&`, '#&method=plain-hunt-on-three&&rule=layered',
+    `${good}&utm_source=x&fbclid=%`, `${good}&flag`]) {
+    assert.deepEqual(decodeHash(hash), plait, hash);
+  }
+  assert.equal(decodeHash('#method=plain-hunt-on-three&rule=sideways&utm=1'), null);
+});
+
+test('over-long links are refused before anything else', () => {
+  const link = '#method=plain-hunt-on-three&utm=';
+  const padded = (length) => link + 'a'.repeat(length - link.length);
+  assert.ok(decodeHash(padded(MAX_HASH)));
+  assert.equal(decodeHash(padded(MAX_HASH + 1)), null);
+});
+
 test('spaces are left out of links, so a spaced-out pattern still fits', () => {
   const notation = `x${' '.repeat(190)}.x`;
   const hash = encodeHash({ pattern: { kind: 'own', bells: 4, notation }, rule: 'woven', bell: 0 });
@@ -91,7 +126,7 @@ test('malformed and hostile links are refused', () => {
   const bad = [
     '', '#', '#nonsense', '#=', '#method', '#method=', '#method=unknown', '#method=__proto__',
     '#method=plain-hunt-on-three&method=plain-hunt-on-three',
-    '#method=plain-hunt-on-three&calls=p', '#method=plain-hunt-on-three&extra=1',
+    '#method=plain-hunt-on-three&calls=p',
     '#method=plain-hunt-on-three&rule=sideways', '#method=plain-hunt-on-three&rule=constructor',
     '#method=plain-hunt-on-three&bell=4', '#method=plain-hunt-on-three&bell=-1', '#method=plain-hunt-on-three&bell=1e0',
     '#method=plain-hunt-on-three&bells=3', '#own=x.14', '#bells=4', '#bells=7&own=x', '#bells=9&own=9', '#bells=04&own=x',
@@ -123,14 +158,33 @@ test('the card draws every crossing with the engine’s over strand on top, in g
   assert.doesNotMatch(text, /class="b\d|var\(|href=|<script|Excerpt/);
 });
 
-test('long cards wrap into columns, and very long ones say they are an excerpt', () => {
+/** The column headings, checked to run on from 1 without gaps. */
+function headings(text) {
+  const ranges = [...text.matchAll(/>Changes (\d+)–(\d+)</g)].map((m) => [Number(m[1]), Number(m[2])]);
+  ranges.forEach(([from], i) => assert.equal(from, i ? ranges[i - 1][1] + 1 : 1));
+  return ranges;
+}
+
+test('cards have a physical width and a page-like shape, and very long ones say they are an excerpt', () => {
+  const huge = card({ kind: 'calls', calls: 'pppbppsppbppppsbppsssppbpsbppbpppbppsspsppsbpppbppps' });
+  assert.ok(huge.course.rows.length - 1 > MAX_ROWS);
+  assert.match(huge.text, new RegExp(`Excerpt: only the first ${MAX_ROWS} of ${huge.course.rows.length - 1}`));
+  assert.equal(headings(huge.text).at(-1)[1], MAX_ROWS);
   const extent = card({ kind: 'calls', calls: EXTENT_CALLS }).text;
-  assert.equal(extent.match(/>Changes \d+–\d+</g).length, 720 / ROWS_PER_COLUMN);
+  assert.equal(headings(extent).at(-1)[1], 720);
   assert.doesNotMatch(extent, /Excerpt/);
-  const huge = card({ kind: 'calls', calls: 'b'.repeat(59) + 's' });
-  const limit = ROWS_PER_COLUMN * MAX_COLUMNS;
-  assert.ok(huge.course.rows.length - 1 > limit);
-  assert.match(huge.text, new RegExp(`Excerpt: only the first ${limit} of ${huge.course.rows.length - 1}`));
+  for (const text of [huge.text, extent, ...METHODS.map((_, i) => card(methodPattern(i)).text)]) {
+    const root = text.match(/<svg [^>]*>/)[0];
+    assert.match(root, / width="190mm" /);
+    assert.doesNotMatch(root, / height=/);
+    const [, width, height] = root.match(/viewBox="0 0 (\d+) (\d+)"/);
+    assert.ok(height / width <= MAX_ASPECT, `${width} x ${height}`);
+  }
+});
+
+test('the card names the followed bell', () => {
+  assert.match(card(methodPattern(7), 'woven', { highlight: 2 }).text, /The black ribbon is bell 2\./);
+  assert.doesNotMatch(card(methodPattern(7)).text, /black ribbon/);
 });
 
 test('card text is escaped', () => {
