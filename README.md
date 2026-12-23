@@ -19,7 +19,7 @@ Both sound the same. Press **Pull it apart** on each and see the difference.
 
 ## Play
 
-There is a second page of 18 puzzles, `play.html`, linked from the first. You choose which neighbours swap and, from the second chapter, which ribbon goes over. Reach the goal; then, if everyone is home, the ribbons are tugged and come apart or hold.
+There is a second page of 18 puzzles, `play.html`, linked from the first. You choose which neighbours swap and, from the second chapter, which ribbon goes over. Reach the goal; from the second chapter, whenever everyone is home, the ribbons are tugged and come apart or hold.
 
 <img src="docs/puzzle-plait.png" alt="The plait puzzle, solved, on a phone" width="300">
 

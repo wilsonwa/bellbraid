@@ -111,3 +111,23 @@ Open:
 - A long tangle on a small phone is drawn very flat once solved, and can still need scrolling.
 - The bells under the ribbons show the present order, while the faint next step ends in the next one.
 - No newcomer has played it. No real phone, screen reader, Safari or Firefox has been tried, and nobody has listened to it.
+
+### Review of the puzzle page
+
+Fixed:
+
+- A second tap on Ring after the winning change went straight to the next level. The button now reads Ring and does nothing until the replay and tug are over; a press during the replay only skips it.
+- “Take one away” was missing on The plait.
+- “Show next change” wrapped and squeezed the ribbons on a narrow phone. It reads “Next change”.
+- “Linked”, “level” and “off by one” are explained on The plait and in How to play.
+- The link to the puzzles wrapped to two lines on a narrow phone.
+- The first chapter, which has no over or under, no longer tugs the ribbons or says they come apart.
+- Keyboard focus was lost at a win and after “Go back there”.
+- Taking a ribbon away on a solved level did not bring back the pulled view or the last line.
+- A second open tab could overwrite progress.
+- With every level solved the list still offered to carry on; it now closes the set.
+- Sound is also woken by clicks, for browsers that need one.
+
+Open:
+
+- The points listed under v0.3 above. None of these fixes has been tried on a real phone or in Safari.

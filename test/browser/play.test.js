@@ -415,3 +415,96 @@ test('reduced motion: the pull is instant and nothing shakes', async () => {
   await page.waitForFunction(() => window.__bellbraidPlay.state.pull === 1, null, { timeout: 500 });
   await done();
 });
+
+test('a second press after the winning change skips the replay and stays on the level', async () => {
+  for (const [id, motion] of [['next-door', 'no-preference'], ['hug', 'no-preference'], ['hug', 'reduce']]) {
+    const { page, done } = await open({ reducedMotion: motion }, `#level=${id}`);
+    const { solution, par } = level(id).facts;
+    for (const change of solution.slice(0, -1)) await ring(page, change, level(id).choose);
+    await tap(page, solution.at(-1), level(id).choose);
+    const box = await page.locator('#ring').boundingBox();
+    const press = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await press();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'ring', 'focus moves to the main button');
+    await press();
+    await press();
+    assert.equal((await read(page)).level, id);
+    assert.equal((await read(page)).changes.length, par);
+    assert.equal(await message(page), level(id).after);
+    await page.click('#ring'); // waits until the button moves on
+    assert.notEqual((await read(page)).level, id);
+    await done();
+  }
+});
+
+test('the first chapter has no tug and says nothing about coming apart', async () => {
+  const { page, done } = await open({}, '#level=two-at-once');
+  for (const change of ['1', '1']) await ring(page, change, false);
+  assert.equal(await message(page), 'Home. Not solved: the row is not 4321 yet.');
+  await goTo(page, 'no-row-twice');
+  for (const change of level('no-row-twice').facts.solution) await ring(page, change, false);
+  await page.click('#say');
+  await page.waitForTimeout(300);
+  const state = await read(page);
+  assert.deepEqual([state.pull, state.phase], [0, 'play']);
+  await done();
+});
+
+test('on The plait a ribbon can be taken away, and the solved view comes back', async () => {
+  const { page, done } = await open({}, '#level=the-plait');
+  assert.match(await message(page), /not linked, if the left ribbon goes over as often/);
+  for (const change of level('the-plait').facts.solution) await ring(page, change, true);
+  await page.click('#say');
+  await page.click('[data-take="1"]');
+  assert.match(await message(page), /ribbon 1 away: the others come apart/);
+  await page.click('#say'); // any press puts it back
+  assert.equal((await read(page)).gone, 0);
+  assert.equal(await message(page), level('the-plait').after);
+  await page.waitForFunction(() => window.__bellbraidPlay.state.pull === 1);
+  await done();
+});
+
+test('focus lands on the main button after going back to the stored path', async () => {
+  const { page, done } = await open({}, '#level=hug');
+  await page.click('#hint');
+  assert.equal(await page.locator('#hint').textContent(), 'Next change');
+  await ring(page, '2+', true);
+  await page.click('#hint');
+  await page.click('#msg-act');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'ring');
+  await done();
+});
+
+test('another tab\'s progress is kept, and a finished set is closed', async () => {
+  const { page, done } = await open({ reducedMotion: 'reduce' }, '#level=next-door');
+  const others = Object.fromEntries(LEVELS.slice(1).map((l) => [l.id, 'solved']));
+  await page.evaluate((marks) => localStorage.setItem('bellbraid.play.v1', JSON.stringify(marks)), others);
+  for (const change of ['1', '2']) await ring(page, change, false);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('bellbraid.play.v1')));
+  assert.equal(Object.keys(stored).length, LEVELS.length);
+  await page.click('#to-list');
+  assert.ok(await page.locator('#begin').isHidden());
+  assert.match(await page.locator('#list-note').textContent(), /All 18 solved/);
+  await goTo(page, 'all-for-one');
+  for (const change of level('all-for-one').facts.solution) await ring(page, change, true);
+  await page.click('#ring');
+  assert.match(await page.locator('#list-note').textContent(), /All 18 solved/);
+  await done();
+});
+
+test('a click alone is enough to wake the sound', async () => {
+  const { page, done } = await open({}, '#level=next-door');
+  await page.evaluate(() => document.querySelector('#ring').click()); // no pointer or key event
+  assert.notEqual((await read(page)).audio, 'none');
+  await done();
+});
+
+test('at 360 px the puzzle link and the hint button each take one line', async () => {
+  const { page, done } = await open(PHONE, '#level=the-plait');
+  await page.click('#hint');
+  assert.ok((await page.locator('#hint').evaluate((e) => e.scrollWidth - e.clientWidth)) <= 0);
+  assert.ok((await page.locator('#hint').boundingBox()).height <= 49);
+  await page.goto(app.origin);
+  assert.ok((await page.locator('.crosslink a').boundingBox()).height < 45);
+  await done();
+});

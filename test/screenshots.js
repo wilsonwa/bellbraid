@@ -132,7 +132,8 @@ for (const [size, options] of Object.entries(sizes)) {
   const still = () => page.waitForTimeout(250);
   const solved = async () => {
     await page.click('#say'); // skip the playback
-    await page.waitForFunction(() => window.__bellbraidPlay.state.pull === 1);
+    // The main button moves on once the win has played out.
+    await page.waitForSelector('#ring[aria-disabled=false]');
     await still();
   };
 

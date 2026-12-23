@@ -12,7 +12,9 @@ const BELL_GAP = 0.17; // seconds between bells of a row
 const REPLAY_GAP = 0.07;
 const PULL_MS = 1400;
 const LABEL_WIDTH = 66;
+const LINKED = 'A pair is “level”, not linked, if the left ribbon goes over as often as the right one. “Off by one” counts the difference.';
 const COACH = {
+  'the-plait': LINKED,
   'next-door': 'Tap ⇄ between two bells, then press Ring.',
   'slip-off': 'Now it matters who goes over. Drag a bell across its neighbour (the one you drag goes over), or tap ⇄ once or twice. Then Ring.',
 };
@@ -28,6 +30,8 @@ let gone = 0; // ribbon taken away
 let phase = 'play'; // play | replay | tug
 let replayRow = -1;
 let hints = 0;
+let ready = false; // whether a win has played out, so the main button may move on
+let readyTimer = 0;
 let timers = [];
 let frame = 0;
 let context = null;
@@ -35,6 +39,8 @@ let bells = null;
 let muted = false;
 
 /* ---------- progress ---------- */
+
+const better = (a, b) => (a === 'fewest' || b === 'fewest' ? 'fewest' : a ?? b);
 
 function readProgress() {
   const out = {};
@@ -51,8 +57,14 @@ function readProgress() {
 }
 const progress = readProgress();
 
+/** Take in whatever another tab has stored since. */
+function refreshProgress() {
+  for (const [id, mark] of Object.entries(readProgress())) progress[id] = better(progress[id], mark);
+}
+
 function remember(id, mark) {
-  if (progress[id] !== 'fewest') progress[id] = mark;
+  refreshProgress();
+  progress[id] = better(progress[id], mark);
   try {
     localStorage.setItem(STORE, JSON.stringify(progress));
   } catch {
@@ -266,17 +278,19 @@ function showExtras() {
     }));
   }
 
-  $('take').hidden = !(home && (goal.looseWithout || goal.tangledWithout));
+  $('take').hidden = !(home && (goal.looseWithout || goal.tangledWithout || goal.unlinked));
 }
 
 function showButtons() {
   const done = solved();
   $('game').classList.toggle('done', done);
   const last = LEVELS.indexOf(level) === LEVELS.length - 1;
-  $('ring').textContent = done ? (last ? 'All levels' : 'Next level') : 'Ring';
+  $('ring').textContent = done && ready ? (last ? 'All levels' : 'Next level') : 'Ring';
+  // Not `disabled`, which would drop the keyboard focus moved here at a win.
+  $('ring').setAttribute('aria-disabled', String(done && !ready));
   $('undo').disabled = added(game) === 0;
   $('hint').disabled = done;
-  $('hint').textContent = hints ? 'Show next change' : 'Hint';
+  $('hint').textContent = hints ? 'Next change' : 'Hint';
 }
 
 function update() {
@@ -317,7 +331,24 @@ function settle() {
   update();
 }
 
+/** Put the ribbon back. A solved level returns to its pulled ribbons and its last line. */
+function restore() {
+  settle();
+  if (!solved()) return;
+  say(verdictLine());
+  pulled();
+}
+
+/** Tug the whole braid, where over and under were the player's to choose. */
+function pulled(done) {
+  if (!level.choose || !isHome(game)) return;
+  phase = 'tug';
+  const loose = isLoose(game.crossings);
+  tug(loose, () => done?.(loose));
+}
+
 function takeAway(bell) {
+  if (phase === 'replay') finishWin();
   settle();
   gone = bell;
   scroll = 0;
@@ -326,7 +357,7 @@ function takeAway(bell) {
   phase = 'tug';
   update();
   later(reducedMotion.matches ? 0 : 400, () => tug(loose));
-  later(PULL_MS + 1800, () => { settle(); });
+  later(PULL_MS + 1800, restore);
 }
 
 /* ---------- after a change ---------- */
@@ -358,14 +389,21 @@ function finishWin() {
   replayRow = -1;
   scroll = 0;
   say(verdictLine());
-  if (!isHome(game)) {
-    phase = 'play';
-    update();
-    return;
-  }
-  phase = 'tug';
-  const loose = isLoose(game.crossings);
-  tug(loose, () => { if (!loose) bells?.silence(); });
+  phase = 'play';
+  update();
+  pulled((loose) => { if (!loose) bells?.silence(); });
+  // The button moves on only once the tug is over, and never on the press that skipped to it.
+  const tugging = phase === 'tug' && !reducedMotion.matches;
+  clearTimeout(readyTimer);
+  readyTimer = setTimeout(() => {
+    ready = true;
+    showButtons();
+  }, tugging ? PULL_MS : 600);
+}
+
+function forgetWin() {
+  clearTimeout(readyTimer);
+  ready = false;
 }
 
 /** Play the whole piece back quickly, lighting the ribbons row by row. */
@@ -439,16 +477,17 @@ function ringStaged() {
     remember(level.id, added(game) === level.facts.par ? 'fewest' : 'solved');
     replay();
     update();
+    $('ring').focus();
     return;
   }
   if (isHome(game)) {
-    const loose = isLoose(game.crossings);
+    const loose = level.choose && isLoose(game.crossings);
+    const held = !level.choose ? '' : loose ? ', and the ribbons come apart' : ', and the ribbons hold';
     const undoNow = level.noRepeat || (level.maxRows !== undefined && added(game) >= level.maxRows);
-    say(`Home, ${loose ? 'and the ribbons come apart' : 'and the ribbons hold'}. Not solved: ${missing()}.` +
+    say(`Home${held}. Not solved: ${missing()}.` +
       (undoNow ? ' Use Undo.' : ''));
-    phase = 'tug';
     update();
-    tug(loose);
+    pulled();
     return;
   }
   const left = level.maxRows === undefined ? 1 : level.maxRows - added(game);
@@ -464,6 +503,7 @@ function ringStaged() {
 function undoRow() {
   if (!level || added(game) === 0) return;
   cancelSound();
+  forgetWin();
   game = undo(game);
   staged = new Map();
   scroll = 0;
@@ -557,8 +597,9 @@ function hint() {
         while (added(game) > same) game = undo(game);
         cancelSound();
         staged = new Map();
-        say('Back on the path. Press “Show next change” when you like.');
+        say('Back on the path. Press “Next change” when you like.');
         settle();
+        $('ring').focus();
       },
     });
     return;
@@ -613,6 +654,7 @@ function buildRail() {
 
 function openLevel(next) {
   stopTimers();
+  forgetWin();
   bells?.silence();
   level = next;
   game = start(level);
@@ -633,18 +675,23 @@ function openLevel(next) {
   update();
 }
 
-const nextUnsolved = () => LEVELS.find((l) => !progress[l.id] && !l.optional) ?? LEVELS[0];
+/** The next level to offer, the optional one last; none once all are solved. */
+const nextUnsolved = () => LEVELS.find((l) => !progress[l.id] && !l.optional) ?? LEVELS.find((l) => !progress[l.id]);
+const CLOSING = `All ${LEVELS.length} solved. That is the whole set: thank you for ringing.`;
 
 function openList(note = '') {
   stopTimers();
+  forgetWin();
+  refreshProgress();
   bells?.silence();
   level = null;
   $('game').hidden = true;
   $('list').hidden = false;
-  $('list-note').textContent = note;
-  document.title = 'Bellbraid: the puzzles';
   const next = nextUnsolved();
-  $('begin').textContent = `${Object.keys(progress).length ? 'Carry on with' : 'Start with'} “${next.title}”`;
+  $('list-note').textContent = [note, next ? '' : CLOSING].filter(Boolean).join(' ');
+  document.title = 'Bellbraid: the puzzles';
+  $('begin').hidden = !next;
+  if (next) $('begin').textContent = `${Object.keys(progress).length ? 'Carry on with' : 'Start with'} “${next.title}”`;
   $('begin').onclick = () => go(next);
   $('chapters').replaceChildren(...CHAPTERS.flatMap((chapter, c) => {
     const h = document.createElement('h2');
@@ -701,9 +748,12 @@ function press() {
   if (!level) return;
   wake();
   if (phase === 'replay') finishWin();
+  else if (gone) restore();
   else if (phase === 'tug' && !solved()) settle();
 }
 document.addEventListener('pointerdown', press, true);
+// Some browsers start sound only from a click.
+document.addEventListener('click', wake, true);
 document.addEventListener('keydown', (e) => {
   if (!level || e.ctrlKey || e.metaKey || e.altKey || ['Shift', 'Tab'].includes(e.key)) return;
   press();
@@ -727,11 +777,13 @@ $('ring').addEventListener('click', () => {
     ringStaged();
     return;
   }
+  if (!ready) return; // the win is still playing out
   const next = LEVELS[LEVELS.indexOf(level) + 1];
   if (next) go(next);
   else {
     history.pushState(null, '', location.pathname);
-    openList();
+    openList(nextUnsolved() ? 'That was the last level. Some are still unsolved.' : '');
+    (nextUnsolved() ? $('begin') : $('to-first')).focus();
   }
 });
 $('undo').addEventListener('click', undoRow);
@@ -739,7 +791,7 @@ $('hint').addEventListener('click', hint);
 $('to-list').addEventListener('click', () => {
   history.pushState(null, '', location.pathname);
   openList();
-  $('begin').focus();
+  (nextUnsolved() ? $('begin') : $('to-first')).focus();
 });
 $('sound').addEventListener('click', () => {
   muted = !muted;

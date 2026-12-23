@@ -15,7 +15,7 @@
     <section id="list" hidden aria-labelledby="list-title">
       <h1 id="list-title">Bellbraid puzzles</h1>
       <p>Swap the bells. Each row you ring grows their ribbons into a braid.</p>
-      <p class="crosslink"><a href="./">Back to the first page, where patterns ring themselves</a></p>
+      <p class="crosslink"><a id="to-first" href="./">Back to the first page, where patterns ring themselves</a></p>
       <p id="list-note" class="note" role="status"></p>
       <button id="begin" type="button" class="primary"></button>
       <div id="chapters"></div>
@@ -23,7 +23,8 @@
         <summary>How to play</summary>
         <p>The ribbons hang down the screen, with their bells below. Choose which neighbours swap, then press <b>Ring</b>. The goals are shown above the ribbons. Undo is free, and there is no clock.</p>
         <p>From the second chapter you also choose which ribbon goes over. Drag a bell across its neighbour: the ribbon you move goes over. Or tap the space between two bells: once for left over, twice for right over, three times for no swap.</p>
-        <p>The bells are <b>home</b> when they are back in the order 1, 2, 3…</p>
+        <p>The bells are <b>home</b> when they are back in the order 1, 2, 3… From the second chapter the ribbons are then tugged, to see whether they come apart.</p>
+        <p>Two ribbons are <b>linked</b> unless, where they cross, the one on the left goes over as often as the one on the right. <b>“Level”</b> means it does; <b>“off by one”</b> (or two) counts the difference.</p>
         <p><b>“Tangled”</b> and <b>“comes apart”</b> always mean with both ends held still. The game finds out by simplifying the crossings, using only moves the ribbons themselves could make (a method called handle reduction). If no crossing is left they come apart; if the method stops with some left, they cannot.</p>
         <p>“By luck, about 1 in N” is the chance that someone choosing at random solves a puzzle in the fewest rows. It is not the same as how hard it feels.</p>
         <p>Keyboard: left and right move between the spaces, Space chooses, Enter rings, Backspace undoes.</p>

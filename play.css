@@ -61,7 +61,8 @@
 #gaps path.idle { stroke: var(--dim); stroke-width: 2; }
 
 #turn { display: flex; gap: 8px; padding: 0 4px; }
-#turn button { flex: 1; min-height: 48px; padding: 4px 8px; }
+#turn button { flex: 1; min-height: 48px; padding: 4px; white-space: nowrap; }
+#turn button[aria-disabled=true] { cursor: default; opacity: 0.6; }
 #turn #ring { flex: 1.6; }
 
 @media (prefers-reduced-motion: reduce) {
