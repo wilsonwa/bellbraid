@@ -1,0 +1,327 @@
+// State and wiring.
+import { METHODS, makeCourse, signCrossings, linkingNumbers, verdict } from './engine/index.js';
+import { Transport, strikeList, rowBeat } from './timing.js';
+import { BELL_INTERVAL } from './constants.js';
+import { Bells } from './audio.js';
+import { layout, cameraFor, drawRibbons, drawLabels, drawPlayhead, positionX, rowY } from './ribbon.js';
+
+const $ = (id) => document.getElementById(id);
+const svg = $('ribbon');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+const LOOKAHEAD = 0.12; // seconds of audio scheduled ahead
+const TICK_MS = 25;
+const LEAD_IN = -0.5; // beats before the first strike
+const PULL_MS = 1400;
+
+const state = {
+  method: METHODS[0],
+  course: null,
+  signed: null,
+  strikes: [],
+  rule: 'woven',
+  highlight: 0,
+  speed: 1,
+  phase: 'idle', // idle | playing | paused | ended
+  pulled: false,
+  pull: 0,
+  next: 0, // index of the next strike to schedule
+  scheduled: [], // recent [strikeIndex, time] pairs, for tests
+};
+
+let context = null;
+let bells = null;
+let geometry = null;
+let camera = 0;
+let ticker = 0;
+let frame = 0;
+let pullStart = 0;
+let starting = false;
+
+const transport = new Transport(() => performance.now() / 1000, BELL_INTERVAL);
+
+/* ---------- sound and time ---------- */
+
+async function openAudio() {
+  if (!context) {
+    try {
+      const Context = window.AudioContext ?? window.webkitAudioContext;
+      context = new Context();
+      bells = new Bells(context, $('volume').value / 100);
+    } catch {
+      context = null;
+      bells = null;
+    }
+  }
+  if (context && context.state !== 'running') {
+    // resume() can stay pending for ever when there is no output device.
+    await Promise.race([context.resume().catch(() => {}), new Promise((r) => setTimeout(r, 600))]);
+  }
+  const usable = !!context && context.state === 'running';
+  $('audio-note').hidden = usable;
+  if (!transport.playing) {
+    transport.now = usable ? () => context.currentTime : () => performance.now() / 1000;
+    transport.seek(transport.anchorBeat);
+  }
+  return usable;
+}
+
+const audible = () => bells && context.state === 'running';
+
+function schedule() {
+  const now = transport.now();
+  const horizon = now + LOOKAHEAD;
+  while (state.next < state.strikes.length) {
+    const strike = state.strikes[state.next];
+    const time = transport.timeOf(strike.beat);
+    if (time > horizon) break;
+    // Strikes that are already well past (a throttled tab) are skipped, never bunched up.
+    if (time > now - 0.05 && audible()) {
+      bells.strike(strike.bell, state.course.stage, Math.max(time, now));
+      state.scheduled.push([state.next, time]);
+      if (state.scheduled.length > 400) state.scheduled.shift();
+    }
+    state.next++;
+  }
+  if (transport.beat() > state.strikes[state.strikes.length - 1].beat + 1.5) finish();
+}
+
+/** Point the scheduler at the first strike that has not started yet. */
+function resync() {
+  const beat = transport.beat();
+  const found = state.strikes.findIndex((s) => s.beat > beat);
+  state.next = found < 0 ? state.strikes.length : found;
+}
+
+async function start() {
+  if (starting) return;
+  starting = true;
+  const method = state.method;
+  if (state.pulled) putBack(true);
+  await openAudio();
+  starting = false;
+  if (state.method !== method || state.pulled) return; // changed while waiting
+  if (audible()) bells.prepare(state.course.stage);
+  if (state.phase !== 'paused') transport.seek(LEAD_IN);
+  transport.play();
+  resync();
+  state.phase = 'playing';
+  clearInterval(ticker);
+  ticker = setInterval(schedule, TICK_MS);
+  schedule();
+  update();
+}
+
+function halt(phase) {
+  clearInterval(ticker);
+  transport.pause();
+  bells?.cancelPending();
+  state.phase = phase;
+  update();
+}
+
+const pause = () => state.phase === 'playing' && halt('paused');
+const finish = () => halt('ended');
+
+function reset() {
+  clearInterval(ticker);
+  transport.pause();
+  transport.seek(LEAD_IN);
+  bells?.silence();
+  state.phase = 'idle';
+  state.next = 0;
+  state.scheduled = [];
+  putBack(true);
+}
+
+/** Which row and place are sounding, allowing for output delay. */
+function nowSounding() {
+  const delay = audible() ? (context.outputLatency || context.baseLatency || 0) / transport.interval : 0;
+  const beat = transport.beat() - (transport.playing ? delay : 0);
+  const stage = state.course.stage;
+  const last = state.course.rows.length - 1;
+  let row = 0;
+  while (row < last && rowBeat(row + 1, stage) <= beat) row++;
+  const into = beat - rowBeat(row, stage);
+  const place = into >= 0 && into < stage ? Math.floor(into) : -1;
+  // The line rests on a row while it rings, then glides to the next one.
+  let float = row;
+  if (row < last && into > stage - 1 && !reducedMotion.matches) {
+    const t = (into - (stage - 1)) / (rowBeat(row + 1, stage) - rowBeat(row, stage) - (stage - 1));
+    float += t * t * (3 - 2 * t);
+  }
+  return { row, place, float };
+}
+
+/* ---------- pulling ---------- */
+
+const comesApart = () => verdict(state.course, state.rule) === 'comes-apart';
+
+function verdictText() {
+  const result = verdict(state.course, state.rule);
+  const n = state.course.stage;
+  if (result === 'comes-apart') {
+    return `Comes apart. Each ribbon lies at its own height, bell 1 on top and bell ${n} underneath, so they slide straight without passing through each other.`;
+  }
+  if (result === 'tangled') {
+    const unlinked = Object.values(linkingNumbers(state.course, state.rule)).every((v) => v === 0);
+    let text = 'Tangled. With both ends held still, no amount of pulling will straighten these ribbons.';
+    if (state.method.name === 'Plain Hunt on Three') {
+      text += ' Yet join each ribbon’s ends into a loop and you get the Borromean rings: no two loops are linked, but all three hold together.';
+    } else if (unlinked) {
+      text += ' This is despite every pair of ribbons having a linking number (a count of how often two wind round each other) of zero.';
+    }
+    return text;
+  }
+  return 'Cannot tell. The check found no tangle, which does not prove the ribbons come apart.';
+}
+
+function pullApart() {
+  pause();
+  state.pulled = true;
+  state.pull = 0;
+  pullStart = performance.now();
+  $('verdict').textContent = verdictText();
+  update();
+}
+
+function putBack(quiet = false) {
+  state.pulled = false;
+  state.pull = 0;
+  $('verdict').textContent = '';
+  if (!quiet) update();
+  else requestDraw(true);
+}
+
+function pullAmount(time) {
+  if (!state.pulled) return 0;
+  if (reducedMotion.matches) return 1;
+  const t = Math.min(1, (time - pullStart) / PULL_MS);
+  if (comesApart()) return t * t * (3 - 2 * t);
+  // Draw tight with one small recoil, then stop.
+  return 1 - Math.cos(t * Math.PI * 2.5) * (1 - t) ** 2;
+}
+
+/* ---------- drawing ---------- */
+
+let dirty = true;
+let drawnPull = -1;
+let drawnCamera = NaN;
+
+function requestDraw(full = false) {
+  if (full) dirty = true;
+  if (!frame) frame = requestAnimationFrame(draw);
+}
+
+function draw(time) {
+  frame = 0;
+  const { width, height } = svg.getBoundingClientRect();
+  if (!geometry || geometry.width !== width || geometry.height !== height) {
+    geometry = layout(state.course, width, height);
+    dirty = true;
+  }
+  const sounding = nowSounding();
+  const following = state.phase === 'playing' || state.phase === 'paused';
+  const target = cameraFor(geometry, following ? sounding.float : state.phase === 'ended' ? state.course.rows.length - 1 : 0);
+  camera = target;
+  state.pull = pullAmount(time);
+  // A zoomed-out drawing slides to the middle once the row numbers are gone.
+  const shift = geometry.view > height && state.pulled ? (geometry.centre - width / 2) * state.pull : 0;
+  svg.setAttribute('viewBox', `${shift} ${camera} ${width} ${geometry.view}`);
+  const apart = state.pulled && comesApart();
+  if (dirty || state.pull !== drawnPull || (state.pulled && camera !== drawnCamera)) {
+    $('braid').innerHTML = drawRibbons(state.course, state.signed, geometry, {
+      pull: state.pull, apart, highlight: state.highlight, camera,
+    });
+    $('labels').innerHTML = state.pulled ? '' : drawLabels(state.course, geometry, state.highlight);
+    drawnPull = state.pull;
+    drawnCamera = camera;
+    dirty = false;
+  }
+  $('playhead').innerHTML = following && !state.pulled
+    ? drawPlayhead(state.course, geometry, { ...sounding, highlight: state.highlight })
+    : '';
+
+  const animating = state.phase === 'playing' || (state.pulled && !reducedMotion.matches && time - pullStart < PULL_MS + 50);
+  if (animating) requestDraw();
+}
+
+function update() {
+  $('ring').textContent = { idle: 'Ring', playing: 'Pause', paused: 'Resume', ended: 'Ring again' }[state.phase];
+  $('pull').textContent = state.pulled ? 'Put it back' : 'Pull it apart';
+  $('restart').disabled = state.phase === 'idle' && !state.pulled;
+  requestDraw(true);
+}
+
+/* ---------- controls ---------- */
+
+function setRule(rule) {
+  state.rule = rule;
+  state.signed = signCrossings(state.course, rule);
+  if (state.pulled) pullApart(); // show the new answer from the start
+  else update();
+}
+
+function setMethod(method) {
+  state.method = method;
+  state.course = makeCourse(method.lead, method.stage);
+  state.signed = signCrossings(state.course, state.rule);
+  state.strikes = strikeList(state.course.rows);
+  state.highlight = 0;
+  geometry = null;
+  $('highlight').replaceChildren(
+    new Option('None', '0'),
+    ...Array.from({ length: method.stage }, (_, i) =>
+      new Option(`Bell ${i + 1}${i === 0 ? ' (highest)' : i === method.stage - 1 ? ' (lowest)' : ''}`, String(i + 1))),
+  );
+  $('intro').textContent = method.name === 'Plain Hunt on Three'
+    ? 'Three bells, three ribbons: woven, this is the ordinary hair plait.'
+    : `${method.name}: ${method.stage} bells, one ribbon each, and ${state.course.rows.length - 1} rows before they are back in order.`;
+  $('ribbon-title').textContent =
+    `${method.stage} ribbons crossing ${state.course.crossings.length} times, following ${method.name}.`;
+  reset();
+  update();
+}
+
+$('method').replaceChildren(...METHODS.map((m, i) => new Option(`${m.name} (${m.stage} bells)`, String(i))));
+$('method').addEventListener('change', (e) => setMethod(METHODS[Number(e.target.value)]));
+$('ring').addEventListener('click', () => (state.phase === 'playing' ? pause() : start()));
+$('restart').addEventListener('click', () => { reset(); update(); });
+$('pull').addEventListener('click', () => (state.pulled ? putBack() : pullApart()));
+for (const input of document.querySelectorAll('input[name=rule]')) {
+  input.addEventListener('change', () => setRule(input.value));
+}
+$('highlight').addEventListener('change', (e) => { state.highlight = Number(e.target.value); update(); });
+$('speed').addEventListener('input', (e) => {
+  state.speed = Number(e.target.value);
+  $('speed-value').textContent = `${state.speed}×`;
+  bells?.cancelPending();
+  transport.setInterval(BELL_INTERVAL / state.speed);
+  if (state.phase === 'playing') resync();
+});
+$('volume').addEventListener('input', (e) => {
+  $('volume-value').textContent = `${e.target.value}%`;
+  bells?.volume.gain.setTargetAtTime(e.target.value / 100, context.currentTime, 0.02);
+});
+document.addEventListener('visibilitychange', () => document.hidden && pause());
+reducedMotion.addEventListener('change', () => requestDraw(true));
+new ResizeObserver(() => requestDraw()).observe(svg);
+
+// Browsers may restore form values on reload; make the page agree with its state.
+$('speed').value = '1';
+document.querySelector('input[value=woven]').checked = true;
+setMethod(METHODS[0]);
+$('method').value = '0';
+
+// Read-only view for the browser tests.
+window.__bellbraid = Object.freeze({
+  get state() {
+    return Object.freeze({
+      method: state.method.name, rule: state.rule, phase: state.phase, pulled: state.pulled, pull: state.pull,
+      speed: state.speed, highlight: state.highlight, beat: transport.beat(), next: state.next,
+      strikes: state.strikes.length, scheduled: state.scheduled.map((s) => s.slice()),
+      audio: context?.state ?? 'none', voices: bells?.voices.size ?? 0,
+    });
+  },
+  geometry: () => ({ ...geometry, camera, x: Array.from({ length: geometry.n }, (_, i) => positionX(geometry, i + 1)), y0: rowY(geometry, 0) }),
+});

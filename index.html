@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:">
+  <title>Bellbraid: ring the changes, get a plait</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Bellbraid</h1>
+      <p class="tagline">Ring the changes, get a plait.</p>
+      <p id="intro">Three bells, three ribbons: this is the ordinary hair plait.</p>
+    </header>
+
+    <div class="stage">
+      <svg id="ribbon" role="img" aria-labelledby="ribbon-title">
+        <title id="ribbon-title">Ribbons</title>
+        <g id="braid"></g>
+        <g id="labels" aria-hidden="true"></g>
+        <g id="playhead" aria-hidden="true"></g>
+      </svg>
+      <p id="verdict" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="panel">
+      <div class="actions">
+        <button id="ring" type="button" class="primary">Ring</button>
+        <button id="restart" type="button">Start again</button>
+        <button id="pull" type="button">Pull it apart</button>
+      </div>
+
+      <fieldset class="rules">
+        <legend>Which ribbon goes over?</legend>
+        <label><input type="radio" name="rule" value="woven" checked>
+          <span><b>Woven</b><small>Over and under in turn</small></span></label>
+        <label><input type="radio" name="rule" value="layered">
+          <span><b>Layered</b><small>Lower number always on top</small></span></label>
+      </fieldset>
+
+      <div class="settings">
+        <label for="method">Ringing pattern</label>
+        <select id="method"></select>
+
+        <label for="highlight">Follow one bell</label>
+        <select id="highlight"></select>
+
+        <label for="speed">Speed <output id="speed-value" for="speed">1×</output></label>
+        <input id="speed" type="range" min="0.5" max="1.8" step="0.1" value="1">
+
+        <label for="volume">Volume <output id="volume-value" for="volume">70%</output></label>
+        <input id="volume" type="range" min="0" max="100" step="5" value="70">
+      </div>
+
+      <p id="audio-note" class="note" hidden>Sound is not available here, so the ribbons run silently.</p>
+
+      <details>
+        <summary>How does it work?</summary>
+        <p>English church-bell ringers don't play tunes. They ring every bell once in each <b>row</b>, and from one row to the next a bell can only swap places with its neighbour. Each swap here is two ribbons crossing. The numbers beside the ribbons are the rows. Bell 1 is the highest. Follow one bell and you are tracing what ringers call its <b>blue line</b>.</p>
+        <p>A ringing pattern is called a <b>method</b>. One full run of it, until the bells are back in the order 1, 2, 3…, is a <b>course</b>. Words such as Minimus, Doubles and Minor say how many bells: four, five and six.</p>
+        <p>The bells decide where ribbons cross, but not which one goes over. That is your choice, and it does not change the sound.</p>
+        <p><b>“Tangled”</b> means the ribbons cannot be straightened while both ends are held still. It is checked by a calculation which can prove a tangle but cannot prove the opposite; when it finds nothing, this page says it cannot tell. The pulling you see is an illustration of the answer, not a physics simulation.</p>
+      </details>
+    </div>
+  </main>
+  <noscript><p>Bellbraid needs JavaScript to draw and ring.</p></noscript>
+</body>
+</html>
