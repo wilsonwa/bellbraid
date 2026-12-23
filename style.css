@@ -141,3 +141,8 @@ details b { color: var(--snow); }
   #scrubber { flex-direction: column; align-items: stretch; gap: 0; padding-bottom: 4px; }
   #scrub { flex: none; width: 100%; }
 }
+
+/* the link between the two pages */
+a { color: var(--lamp); }
+.crosslink { margin: 6px 0 0; }
+.crosslink a { display: inline-block; padding: 6px 0; }

@@ -64,28 +64,90 @@ function badge(x, y, bell, r, extra = '') {
     `<text x="${x}" y="${y}" font-size="${r * 1.25}">${bell}</text></g>`;
 }
 
+/** Where an S-shaped segment is `share` of the way across, as its curve parameter. */
+function parameterAt(share) {
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 24; i++) {
+    const t = (low + high) / 2;
+    if (t * t * (3 - 2 * t) < share) low = t;
+    else high = t;
+  }
+  return low;
+}
+
+/**
+ * One change while every ribbon slides to its own straight line. Where two ribbons overlap, the
+ * one on top is the one that was on top when that pair crossed (in this change, or the nearest
+ * one), so no crossing ever turns over.
+ */
+function sliding(change, bells, segment, signed, width, muted) {
+  const curves = new Map(bells.map((bell) => [bell, segment(change, bell)]));
+  let base = '';
+  for (const [bell, p] of curves) base += strand(joined(p), bell, width, muted(bell));
+  const overOf = (c) => (c.sign > 0 ? c.left : c.right);
+  const here = signed.filter((c) => c.change === change && curves.has(c.left) && curves.has(c.right));
+  const stamps = new Map();
+  for (let i = 0; i < bells.length; i++) {
+    for (let j = i + 1; j < bells.length; j++) {
+      const a = curves.get(bells[i]);
+      const b = curves.get(bells[j]);
+      const before = a[0][0] - b[0][0];
+      const after = a[3][0] - b[3][0];
+      if (before * after >= 0) continue;
+      let nearest = null;
+      for (const c of signed) {
+        const same = (c.left === bells[i] && c.right === bells[j]) || (c.left === bells[j] && c.right === bells[i]);
+        if (same && (!nearest || Math.abs(c.change - change) < Math.abs(nearest.change - change))) nearest = c;
+      }
+      if (!nearest) continue;
+      const over = overOf(nearest);
+      const t = parameterAt(before / (before - after));
+      const top = piece(curves.get(over), Math.max(0, t - 0.28), Math.min(1, t + 0.28));
+      stamps.set(`${Math.min(bells[i], bells[j])}-${Math.max(bells[i], bells[j])}`,
+        { over, svg: casing(curve(top), width + 9) + strand(curve(top), over, width, muted(over)) });
+    }
+  }
+  let out = '';
+  for (const c of here) {
+    const key = `${Math.min(c.left, c.right)}-${Math.max(c.left, c.right)}`;
+    out += `<g class="crossing" data-change="${change}" data-position="${c.position}" data-over="${overOf(c)}">` +
+      `${stamps.get(key)?.svg ?? ''}</g>`;
+    stamps.delete(key);
+  }
+  for (const [key, stamp] of stamps) out += `<g class="drift" data-pair="${key}" data-over="${stamp.over}">${stamp.svg}</g>`;
+  return { base, out };
+}
+
 /**
  * The ribbons and their end numbers.
  * `pull` is 0 (at rest) to 1 (pulled). `apart` chooses what pulling does:
  * true slides each ribbon to its own straight line, false draws the weave tight.
+ *
+ * The puzzles also use: `straighten`, which slides each ribbon to its own line keeping every
+ * crossing as it was made; `gone`, a ribbon that has been taken away; `waiting`, the number of
+ * a change not yet rung, drawn faintly; `endBadges`, false to leave out the lower numbers; and
+ * `squeeze`, how far pulling draws a tangle together.
  */
 export function drawRibbons(course, signed, g, {
   pull = 0, apart = false, highlight = 0, camera = 0, range = [0, course.rows.length - 1],
+  straighten = false, gone = 0, waiting = -1, endBadges = true, squeeze = 1,
 } = {}) {
   const { rows } = course;
   const [from, to] = range; // changes from..to-1 are drawn
   const atStart = from === 0;
   const atEnd = to === rows.length - 1;
-  const tight = !apart && pull !== 0;
+  const tight = !apart && !straighten && pull !== 0;
+  const slide = straighten && pull > 0;
   const middle = camera + g.view / 2;
   const x = (position, bell) => {
     const at = positionX(g, position);
-    if (apart) return lerp(at, positionX(g, bell), pull);
-    return tight ? g.centre + (at - g.centre) * (1 - 0.2 * pull) : at;
+    if (apart || (slide && bell !== gone)) return lerp(at, positionX(g, bell), pull);
+    return tight ? g.centre + (at - g.centre) * (1 - 0.2 * squeeze * pull) : at;
   };
-  const y = (value) => (tight ? middle + (value - middle) * (1 - 0.34 * pull) : value);
+  const y = (value) => (tight ? middle + (value - middle) * (1 - 0.34 * squeeze * pull) : value);
   const width = g.ribbon;
-  const muted = (bell) => (highlight && highlight !== bell ? ' muted' : '');
+  const muted = (bell) => (gone === bell ? ' gone' : highlight && highlight !== bell ? ' muted' : '');
   const stub = Math.min(34, g.step * 0.5);
   const first = rows[0];
   const last = rows[rows.length - 1];
@@ -94,7 +156,7 @@ export function drawRibbons(course, signed, g, {
 
   let out = '';
   const ends = (row, a, b) =>
-    row.map((bell, i) => strand(`M${x(i + 1, bell)},${y(a)}L${x(i + 1, bell)},${y(b)}`, bell, width, muted(bell))).join('');
+    row.map((bell, i) => bell && strand(`M${x(i + 1, bell)},${y(a)}L${x(i + 1, bell)},${y(b)}`, bell, width, muted(bell))).join('');
 
   const segment = (change, bell) => {
     const from = rows[change].indexOf(bell) + 1;
@@ -115,14 +177,41 @@ export function drawRibbons(course, signed, g, {
       if (atEnd) d += `L${x(last.indexOf(bell) + 1, bell)},${yEnd}`;
       out += casing(d, width + 7) + strand(d, bell, width, muted(bell));
     }
+  } else if (slide) {
+    // A ribbon taken away stays where it was, underneath and out of the reckoning.
+    const whole = (bell) => {
+      let d = `M${x(rows[from].indexOf(bell) + 1, bell)},${atStart ? yTop : y(rowY(g, from))}`;
+      for (let change = from; change < to; change++) {
+        const p = segment(change, bell);
+        d += `L${p[0]}C${p[1]} ${p[2]} ${p[3]}`;
+      }
+      return atEnd ? `${d}L${x(last.indexOf(bell) + 1, bell)},${yEnd}` : d;
+    };
+    if (gone) out += strand(whole(gone), gone, width, ' gone');
+    const bells = first.filter((bell) => bell !== gone);
+    if (atStart) out += ends(bells.length < g.n ? first.map((b) => (b === gone ? 0 : b)) : first, rowY(g, 0) - stub, rowY(g, 0) + 0.7);
+    if (atEnd) out += ends(bells.length < g.n ? last.map((b) => (b === gone ? 0 : b)) : last, rowY(g, rows.length - 1) - 0.7, rowY(g, rows.length - 1) + stub);
+    let stamps = '';
+    for (let change = from; change < to; change++) {
+      const drawn = sliding(change, rows[change].filter((bell) => bell !== gone), segment, signed, width, muted);
+      out += drawn.base;
+      stamps += drawn.out;
+    }
+    out += stamps;
   } else {
     if (atStart) out += ends(first, rowY(g, 0) - stub, rowY(g, 0) + 0.7);
-    if (atEnd) out += ends(last, rowY(g, rows.length - 1) - 0.7, rowY(g, rows.length - 1) + stub);
+    if (atEnd) {
+      // A faint tail starts just clear of the faint change above it, or the overlap shows as a line.
+      const faint = waiting === rows.length - 2;
+      const tail = ends(last, rowY(g, rows.length - 1) + (faint ? 0.7 : -0.7), rowY(g, rows.length - 1) + stub);
+      out += faint ? `<g class="waiting">${tail}</g>` : tail;
+    }
     const byChange = Array.from({ length: to - from }, () => []);
     for (const c of signed) if (c.change >= from && c.change < to) byChange[c.change - from].push(c);
     byChange.forEach((crossings, i) => {
       const change = from + i;
       const crossing = new Set(crossings.flatMap((c) => [c.left, c.right]));
+      if (change === waiting) out += '<g class="waiting">';
       for (const bell of rows[change]) {
         if (!crossing.has(bell)) out += strand(joined(segment(change, bell)), bell, width, muted(bell));
       }
@@ -136,14 +225,15 @@ export function drawRibbons(course, signed, g, {
           strand(joined(top), over, width, muted(over)) +
           '</g>';
       }
+      if (change === waiting) out += '</g>';
     });
   }
 
   const r = Math.min(15, g.spacing * 0.27);
   // While pulled apart the numbers stay in view even if the true ends are off screen.
-  const keep = (value) => (apart && pull > 0 ? Math.max(camera + r + 6, Math.min(camera + g.view - r - 6, value)) : value);
+  const keep = (value) => ((apart && pull > 0) || slide ? Math.max(camera + r + 6, Math.min(camera + g.view - r - 6, value)) : value);
   first.forEach((bell, i) => { out += badge(x(i + 1, bell), keep(yTop), bell, r, muted(bell)); });
-  last.forEach((bell, i) => { out += badge(x(i + 1, bell), keep(yEnd), bell, r, muted(bell)); });
+  if (endBadges) last.forEach((bell, i) => { out += badge(x(i + 1, bell), keep(yEnd), bell, r, muted(bell)); });
   return out;
 }
 

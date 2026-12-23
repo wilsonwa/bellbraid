@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:">
+  <title>Bellbraid: the puzzles</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="play.css">
+  <script type="module" src="src/game/play.js"></script>
+</head>
+<body>
+  <main id="app">
+    <section id="list" hidden aria-labelledby="list-title">
+      <h1 id="list-title">Bellbraid puzzles</h1>
+      <p>Swap the bells. Each row you ring grows their ribbons into a braid.</p>
+      <p class="crosslink"><a href="./">Back to the first page, where patterns ring themselves</a></p>
+      <p id="list-note" class="note" role="status"></p>
+      <button id="begin" type="button" class="primary"></button>
+      <div id="chapters"></div>
+      <details>
+        <summary>How to play</summary>
+        <p>The ribbons hang down the screen, with their bells below. Choose which neighbours swap, then press <b>Ring</b>. The goals are shown above the ribbons. Undo is free, and there is no clock.</p>
+        <p>From the second chapter you also choose which ribbon goes over. Drag a bell across its neighbour: the ribbon you move goes over. Or tap the space between two bells: once for left over, twice for right over, three times for no swap.</p>
+        <p>The bells are <b>home</b> when they are back in the order 1, 2, 3…</p>
+        <p><b>“Tangled”</b> and <b>“comes apart”</b> always mean with both ends held still. The game finds out by simplifying the crossings, using only moves the ribbons themselves could make (a method called handle reduction). If no crossing is left they come apart; if the method stops with some left, they cannot.</p>
+        <p>“By luck, about 1 in N” is the chance that someone choosing at random solves a puzzle in the fewest rows. It is not the same as how hard it feels.</p>
+        <p>Keyboard: left and right move between the spaces, Space chooses, Enter rings, Backspace undoes.</p>
+      </details>
+    </section>
+
+    <section id="game" hidden aria-labelledby="title">
+      <div id="bar">
+        <button id="to-list" type="button">Levels</button>
+        <h1 id="title"></h1>
+        <button id="sound" type="button">Sound on</button>
+      </div>
+      <p id="say"></p>
+      <ul id="chips" aria-label="Goals"></ul>
+      <div id="msg" hidden>
+        <p id="msg-text"></p>
+        <button id="msg-act" type="button" hidden></button>
+      </div>
+      <div id="loom">
+        <svg id="cloth" role="img" aria-labelledby="cloth-title">
+          <title id="cloth-title">Ribbons</title>
+          <g id="braid"></g>
+          <g id="labels" aria-hidden="true"></g>
+          <g id="playhead" aria-hidden="true"></g>
+        </svg>
+      </div>
+      <div id="extras">
+        <p id="pairs" hidden></p>
+        <ol id="rows" aria-label="Every order; the rung ones are lit" hidden></ol>
+        <div id="take" role="group" aria-label="Take one away" hidden></div>
+      </div>
+      <div id="rail">
+        <div id="bells" role="img"></div>
+        <div id="gaps" role="group" aria-label="Swaps"></div>
+      </div>
+      <div id="turn">
+        <button id="undo" type="button">Undo</button>
+        <button id="ring" type="button" class="primary">Ring</button>
+        <button id="hint" type="button">Hint</button>
+      </div>
+    </section>
+    <p id="announce" class="visually-hidden" role="status" aria-live="polite"></p>
+  </main>
+  <noscript><p>Bellbraid needs JavaScript to draw and ring.</p></noscript>
+</body>
+</html>
