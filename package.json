@@ -1,0 +1,14 @@
+{
+  "name": "bellbraid",
+  "version": "0.1.0",
+  "description": "Ring the changes, get a plait.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node test/server.js 8000",
+    "test": "node --test test/unit/*.test.js",
+    "test:browser": "node --test test/browser/*.test.js",
+    "screenshots": "node test/screenshots.js"
+  },
+  "engines": { "node": ">=22" }
+}
