@@ -1,0 +1,509 @@
+[
+ {
+  "id": "next-door",
+  "bells": 3,
+  "choose": false,
+  "start": [],
+  "goal": {
+   "row": "231"
+  },
+  "facts": {
+   "par": 2,
+   "solutions": 1,
+   "luckOneIn": 4,
+   "choiceBits": 2.0,
+   "difficulty": 1,
+   "solution": [
+    "1",
+    "2"
+   ]
+  }
+ },
+ {
+  "id": "no-row-twice",
+  "bells": 3,
+  "choose": false,
+  "start": [],
+  "noRepeat": true,
+  "goal": {
+   "home": true,
+   "allRows": true
+  },
+  "facts": {
+   "par": 6,
+   "solutions": 2,
+   "luckOneIn": 2,
+   "choiceBits": 1.0,
+   "difficulty": 1,
+   "solution": [
+    "1",
+    "2",
+    "1",
+    "2",
+    "1",
+    "2"
+   ]
+  }
+ },
+ {
+  "id": "two-at-once",
+  "bells": 4,
+  "choose": false,
+  "start": [],
+  "maxRows": 4,
+  "goal": {
+   "row": "4321"
+  },
+  "facts": {
+   "par": 4,
+   "solutions": 2,
+   "luckOneIn": 128,
+   "choiceBits": 7.0,
+   "difficulty": 2,
+   "solution": [
+    "13",
+    "2",
+    "13",
+    "2"
+   ]
+  }
+ },
+ {
+  "id": "queens",
+  "bells": 6,
+  "choose": false,
+  "start": [],
+  "maxRows": 2,
+  "goal": {
+   "row": "135246"
+  },
+  "facts": {
+   "par": 2,
+   "solutions": 1,
+   "luckOneIn": 144,
+   "choiceBits": 7.2,
+   "difficulty": 3,
+   "solution": [
+    "24",
+    "3"
+   ]
+  }
+ },
+ {
+  "id": "there-and-back",
+  "bells": 4,
+  "choose": false,
+  "start": [],
+  "noRepeat": true,
+  "goal": {
+   "home": true,
+   "visit": [
+    "4321"
+   ]
+  },
+  "facts": {
+   "par": 8,
+   "solutions": 2,
+   "luckOneIn": 5832,
+   "choiceBits": 12.5,
+   "difficulty": 4,
+   "solution": [
+    "13",
+    "2",
+    "13",
+    "2",
+    "13",
+    "2",
+    "13",
+    "2"
+   ]
+  }
+ },
+ {
+  "id": "every-row",
+  "bells": 4,
+  "choose": false,
+  "start": [],
+  "noRepeat": true,
+  "goal": {
+   "home": true,
+   "allRows": true
+  },
+  "facts": {
+   "par": 24,
+   "solutions": 10792,
+   "luckOneIn": 473,
+   "choiceBits": 8.9,
+   "difficulty": 3,
+   "solution": [
+    "1",
+    "13",
+    "1",
+    "2",
+    "1",
+    "13",
+    "1",
+    "2",
+    "1",
+    "2",
+    "1",
+    "3",
+    "1",
+    "2",
+    "13",
+    "2",
+    "13",
+    "1",
+    "13",
+    "2",
+    "1",
+    "2",
+    "13",
+    "2"
+   ]
+  }
+ },
+ {
+  "id": "slip-off",
+  "bells": 3,
+  "choose": true,
+  "start": [
+   "1+"
+  ],
+  "goal": {
+   "home": true,
+   "braid": "loose"
+  },
+  "facts": {
+   "par": 1,
+   "solutions": 1,
+   "luckOneIn": 4,
+   "choiceBits": 2.0,
+   "difficulty": 1,
+   "solution": [
+    "1-"
+   ]
+  }
+ },
+ {
+  "id": "hug",
+  "bells": 3,
+  "choose": true,
+  "start": [],
+  "goal": {
+   "home": true,
+   "braid": "tangled"
+  },
+  "facts": {
+   "par": 2,
+   "solutions": 4,
+   "luckOneIn": 4,
+   "choiceBits": 2.0,
+   "difficulty": 1,
+   "solution": [
+    "1+",
+    "1+"
+   ]
+  }
+ },
+ {
+  "id": "last-on-first-off",
+  "bells": 3,
+  "choose": true,
+  "start": [
+   "1+",
+   "2-",
+   "1+"
+  ],
+  "maxRows": 3,
+  "goal": {
+   "home": true,
+   "braid": "loose"
+  },
+  "facts": {
+   "par": 3,
+   "solutions": 1,
+   "luckOneIn": 64,
+   "choiceBits": 6.0,
+   "difficulty": 2,
+   "solution": [
+    "1-",
+    "2+",
+    "1-"
+   ]
+  }
+ },
+ {
+  "id": "short-cut",
+  "bells": 3,
+  "choose": true,
+  "start": [
+   "2+",
+   "1+",
+   "2+",
+   "1-"
+  ],
+  "maxRows": 2,
+  "goal": {
+   "home": true,
+   "braid": "loose"
+  },
+  "facts": {
+   "par": 2,
+   "solutions": 1,
+   "luckOneIn": 16,
+   "choiceBits": 4.0,
+   "difficulty": 2,
+   "solution": [
+    "2-",
+    "1-"
+   ]
+  }
+ },
+ {
+  "id": "other-road",
+  "bells": 3,
+  "choose": true,
+  "start": [
+   "1+",
+   "2+",
+   "1-"
+  ],
+  "noRepeat": true,
+  "goal": {
+   "home": true,
+   "braid": "loose"
+  },
+  "facts": {
+   "par": 3,
+   "solutions": 1,
+   "luckOneIn": 8,
+   "choiceBits": 3.0,
+   "difficulty": 1,
+   "solution": [
+    "2-",
+    "1-",
+    "2+"
+   ]
+  }
+ },
+ {
+  "id": "keystone",
+  "bells": 3,
+  "choose": true,
+  "start": [],
+  "goal": {
+   "home": true,
+   "looseWithout": [
+    2
+   ],
+   "tangledWithout": [
+    1,
+    3
+   ]
+  },
+  "facts": {
+   "par": 4,
+   "solutions": 8,
+   "luckOneIn": 32,
+   "choiceBits": 5.0,
+   "difficulty": 2,
+   "solution": [
+    "1+",
+    "1+",
+    "2+",
+    "2+"
+   ]
+  }
+ },
+ {
+  "id": "six-loose",
+  "bells": 3,
+  "choose": true,
+  "start": [],
+  "noRepeat": true,
+  "goal": {
+   "home": true,
+   "allRows": true,
+   "braid": "loose"
+  },
+  "facts": {
+   "par": 6,
+   "solutions": 12,
+   "luckOneIn": 21,
+   "choiceBits": 4.4,
+   "difficulty": 2,
+   "solution": [
+    "1+",
+    "2+",
+    "1+",
+    "2-",
+    "1-",
+    "2-"
+   ]
+  }
+ },
+ {
+  "id": "the-plait",
+  "bells": 3,
+  "choose": true,
+  "start": [],
+  "noRepeat": true,
+  "goal": {
+   "home": true,
+   "allRows": true,
+   "unlinked": true,
+   "braid": "tangled"
+  },
+  "facts": {
+   "par": 6,
+   "solutions": 4,
+   "luckOneIn": 64,
+   "choiceBits": 6.0,
+   "difficulty": 2,
+   "solution": [
+    "1+",
+    "2-",
+    "1+",
+    "2-",
+    "1+",
+    "2-"
+   ]
+  }
+ },
+ {
+  "id": "four-short-cut",
+  "bells": 4,
+  "choose": true,
+  "start": [
+   "2+",
+   "1-3+",
+   "2-",
+   "1+3-",
+   "2-"
+  ],
+  "maxRows": 3,
+  "goal": {
+   "home": true,
+   "braid": "loose"
+  },
+  "facts": {
+   "par": 3,
+   "solutions": 1,
+   "luckOneIn": 1000,
+   "choiceBits": 10.0,
+   "difficulty": 3,
+   "solution": [
+    "1-3+",
+    "2+",
+    "1+3-"
+   ]
+  }
+ },
+ {
+  "id": "four-heights",
+  "bells": 4,
+  "choose": true,
+  "start": [
+   "1-3+",
+   "2+",
+   "1+3-",
+   "2-"
+  ],
+  "noRepeat": true,
+  "goal": {
+   "home": true,
+   "braid": "loose"
+  },
+  "facts": {
+   "par": 4,
+   "solutions": 1,
+   "luckOneIn": 2304,
+   "choiceBits": 11.2,
+   "difficulty": 4,
+   "solution": [
+    "1-3+",
+    "2-",
+    "1+3-",
+    "2+"
+   ]
+  }
+ },
+ {
+  "id": "two-pins",
+  "bells": 4,
+  "choose": true,
+  "start": [
+   "1+3+",
+   "2-"
+  ],
+  "noRepeat": true,
+  "goal": {
+   "home": true,
+   "visit": [
+    "4321"
+   ],
+   "unlinked": true,
+   "looseWithout": [
+    2,
+    3
+   ],
+   "tangledWithout": [
+    1,
+    4
+   ]
+  },
+  "facts": {
+   "par": 6,
+   "solutions": 1,
+   "luckOneIn": 110592,
+   "choiceBits": 16.8,
+   "difficulty": 5,
+   "solution": [
+    "1-3-",
+    "2+",
+    "1-3-",
+    "2+",
+    "1+3+",
+    "2-"
+   ]
+  }
+ },
+ {
+  "id": "all-for-one",
+  "bells": 4,
+  "choose": true,
+  "start": [
+   "2-",
+   "1+3+",
+   "2-",
+   "1+3+",
+   "2+"
+  ],
+  "maxRows": 5,
+  "goal": {
+   "home": true,
+   "braid": "tangled",
+   "looseWithout": [
+    1,
+    2,
+    3,
+    4
+   ]
+  },
+  "facts": {
+   "par": 5,
+   "solutions": 1,
+   "luckOneIn": 100000,
+   "choiceBits": 16.6,
+   "difficulty": 5,
+   "solution": [
+    "2+",
+    "1-3-",
+    "2+",
+    "1-3-",
+    "2-"
+   ]
+  }
+ }
+]
